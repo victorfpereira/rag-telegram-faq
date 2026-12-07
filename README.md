@@ -6,19 +6,19 @@ Laboratório incremental de **assistente FAQ empresarial** com NestJS, Telegram,
 
 Guia de estudo: [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md).
 
-> **Passo 0 (atual):** scaffold + health + docs + `knowledge/` + Compose. Bot, RAG e sessão ainda são stubs.
+> **Passo 1 (atual):** bot Telegram (`grammy`) com `/start` + eco; health HTTP; RAG e sessão ainda stubs.
 
 ## Passos do lab
 
-| Passo | Tema | Doc |
-|------:|------|-----|
-| 0 | Scaffold NestJS + docs + Docker + knowledge | [`passo-00-scaffold.md`](docs/passo-00-scaffold.md) |
-| 1 | Bot Telegram eco / comandos básicos | [`passo-01-telegram-basico.md`](docs/passo-01-telegram-basico.md) |
-| 2 | Ingestão `knowledge/` + embeddings | [`passo-02-ingestao-knowledge.md`](docs/passo-02-ingestao-knowledge.md) |
-| 3 | RAG + resposta com fonte / fallback | [`passo-03-rag-resposta.md`](docs/passo-03-rag-resposta.md) |
-| 4 | Sessão por usuário (SQLite) | [`passo-04-sessao-sqlite.md`](docs/passo-04-sessao-sqlite.md) |
-| 5 | Observabilidade leve + CI | [`passo-05-observabilidade-ci.md`](docs/passo-05-observabilidade-ci.md) |
-| 6† | WhatsApp como canal extra (futuro) | [`evolucao-assistente.md`](docs/evolucao-assistente.md) |
+| Passo | Tema | Doc | Estado |
+|------:|------|-----|--------|
+| 0 | Scaffold NestJS + docs + Docker + knowledge | [`passo-00-scaffold.md`](docs/passo-00-scaffold.md) | ✅ |
+| 1 | Bot Telegram eco / comandos básicos | [`passo-01-telegram-basico.md`](docs/passo-01-telegram-basico.md) | ✅ |
+| 2 | Ingestão `knowledge/` + embeddings | [`passo-02-ingestao-knowledge.md`](docs/passo-02-ingestao-knowledge.md) | planejado |
+| 3 | RAG + resposta com fonte / fallback | [`passo-03-rag-resposta.md`](docs/passo-03-rag-resposta.md) | planejado |
+| 4 | Sessão por usuário (SQLite) | [`passo-04-sessao-sqlite.md`](docs/passo-04-sessao-sqlite.md) | planejado |
+| 5 | Observabilidade leve + CI | [`passo-05-observabilidade-ci.md`](docs/passo-05-observabilidade-ci.md) | planejado |
+| 6† | WhatsApp como canal extra (futuro) | [`evolucao-assistente.md`](docs/evolucao-assistente.md) | futuro |
 
 † Fora do MVP — Evolution API / Baileys só como evolução documentada.
 
@@ -28,7 +28,7 @@ Guia de estudo: [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md).
 |------|-----|
 | Node.js 22 + TypeScript | runtime |
 | NestJS | app HTTP + módulos (`health`, `telegram`, `rag`, `ollama`, `session`) |
-| grammy | bot Telegram (**passo 1**) |
+| grammy | bot Telegram (long polling no lab) |
 | Ollama | LLM local chat + embeddings (**passos 2–3**) |
 | `knowledge/*.md` | base de conhecimento fictícia (Acme Demo) |
 | SQLite | sessão / índice simples (**passo 4**) |
@@ -39,11 +39,12 @@ Guia de estudo: [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md).
 
 ```bash
 cp .env.example .env
+# Defina TELEGRAM_BOT_TOKEN com o token do @BotFather (nunca commitar)
 npm install
 npm run start:dev
 ```
 
-App em `http://localhost:3000` (ou `PORT` do `.env`).
+App em `http://localhost:3000` (ou `PORT` do `.env`). Sem token, o health sobe e o log avisa que o bot não iniciou.
 
 ### Docker Compose
 
@@ -67,6 +68,11 @@ curl -s http://localhost:3000/health
 # {"status":"ok","service":"rag-telegram-faq","timestamp":"..."}
 ```
 
+Com `TELEGRAM_BOT_TOKEN` preenchido:
+
+1. Abra o bot no Telegram e envie `/start` → boas-vindas em português.
+2. Envie `olá` → resposta `eco: olá`.
+
 Testes locais:
 
 ```bash
@@ -87,7 +93,7 @@ Telegram (grammy)
 SQLite = sessão por chatId
 ```
 
-No passo 0 só o health HTTP e os stubs existem.
+No passo 1: Telegram eco + health. RAG/sessão ainda stubs.
 
 ## Links
 
