@@ -1,18 +1,28 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { KnowledgeIngestionService } from '../knowledge/knowledge.ingestion.service';
 
 /**
- * Placeholder do RAG sobre knowledge/*.md.
- * Passo 2: ingestão/chunking/embeddings. Passo 3: retrieve + resposta com fonte.
+ * Pipeline RAG.
+ * Passo 2: expõe o índice ingerido. Passo 3: retrieve + resposta com fonte.
  */
 @Injectable()
 export class RagService {
   private readonly logger = new Logger(RagService.name);
 
+  constructor(private readonly ingestion: KnowledgeIngestionService) {}
+
+  getIndexedChunkCount(): number {
+    return this.ingestion.getChunkCount();
+  }
+
   answer(question: string): Promise<string> {
     void question;
-    this.logger.warn('RagService é um stub — RAG real nos passos 2 e 3.');
+    const chunks = this.ingestion.getChunkCount();
+    this.logger.warn(
+      `RagService.answer é stub (índice com ${chunks} chunk(s)) — retrieve no passo 3.`,
+    );
     return Promise.resolve(
-      'RAG ainda não implementado. Consulte docs/evolucao-assistente.md.',
+      'RAG retrieve ainda não implementado. Consulte docs/evolucao-assistente.md.',
     );
   }
 }
