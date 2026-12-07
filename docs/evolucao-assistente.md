@@ -59,12 +59,12 @@ Detalhes: [`passo-01-telegram-basico.md`](passo-01-telegram-basico.md).
 - Token via env, `grammy`, `/start` e eco de mensagem (long polling)
 - Health HTTP preservado; sem token a app sobe com warning
 
-### Passo 2 — Ingestão da base `knowledge/`
+### Passo 2 — Ingestão da base `knowledge/` ✅
 
-Placeholder: [`passo-02-ingestao-knowledge.md`](passo-02-ingestao-knowledge.md).
+Detalhes: [`passo-02-ingestao-knowledge.md`](passo-02-ingestao-knowledge.md).
 
-- Ler `.md`, chunking, embeddings (Ollama `nomic-embed-text` ou equivalente)
-- Índice local (SQLite + vetores ou store simples em arquivo)
+- Ler `.md`, chunking por `##`, embeddings (Ollama `nomic-embed-text`)
+- Índice local em JSON (`data/embeddings-index.json`); boot sem Ollama com warning
 
 ### Passo 3 — RAG + resposta com fonte
 
@@ -95,15 +95,15 @@ Placeholder: [`passo-05-observabilidade-ci.md`](passo-05-observabilidade-ci.md).
 ## 4. Mapa rápido do estado atual
 
 ```text
-[passo 1]
+[passo 2]
 Telegram (grammy, long polling) → /start + eco
 HTTP GET /health → NestJS
-módulos stub: rag | ollama | session
-knowledge/*.md (exemplo Acme Demo)
-Docker Compose = app + Ollama (sem chat ainda)
+knowledge/*.md → chunk ## → Ollama embed → data/embeddings-index.json
+módulos: knowledge (ingestão) | rag (stub answer) | ollama | session (stub)
+Docker Compose = app + Ollama
 ```
 
-**Estado hoje:** Passo 1 — bot Telegram básico + health. RAG/sessão nos passos seguintes.
+**Estado hoje:** Passo 2 — ingestão + embeddings locais. Retrieve/chat no passo 3.
 
 ---
 
