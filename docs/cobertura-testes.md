@@ -20,6 +20,7 @@
 | Knowledge (passo 2) | chunker, reader, store, ingestion com **Ollama mockado** |
 | Ollama | `embed`, `chat`, `ping` com `fetch` mockado (ok / erro / vazio) |
 | RAG (passo 3) | cosseno, retrieve top-k + limiar, prompt/fontes, `RagService.answer` (ok / fallback / unavailable / histórico / métricas) |
+| RAG prompt (passo 7) | few-shot/instruções; `flattenMarkdownTables`; omitir `Fontes:` em abstenção; `RAG_SCORE_RATIO` no retrieve; temperatura no `chat` |
 | Sessão (passo 4) | `SessionStore` em `:memory:` (+ `ping`); helpers de histórico; `SessionService` (janela/prune/clear/ping); e2e com `SQLITE_PATH=:memory:` |
 
 ## Passo 6 e a suite
@@ -34,8 +35,9 @@ Quando um passo futuro implementar o adaptador, o padrão sugerido é o mesmo do
 |-----|---------|-------|
 | Ollama real no CI | Daemon + pull de modelo pesados | Mocks de `embed`/`chat`/`ping`/`fetch`; boot com warning; CI `KNOWLEDGE_INGEST_ON_BOOT=false` |
 | Telegram Bot API real | Exige token e rede | Handlers com `Bot`/`Context` mockados |
-| Qualidade semântica do retrieve | Depende do modelo e da base | Asserts de ordenação/limiar com vetores sintéticos |
+| Qualidade semântica do retrieve | Depende do modelo e da base | Asserts de ordenação/limiar/ratio com vetores sintéticos; smoke manual `scripts/verify-rag-prompt.mjs` |
 | Latência / timeout reais de chat | Wall-clock variável | Timeout configurado no client; testes não dormem 60s |
+| Chat real `llama3.2:1b` no CI | Pull ~1.3 GB + CPU | Mocks de `chat`/`fetch`; reprodução documentada no passo 7 |
 | Arquivo SQLite em disco no CI | I/O e path frágeis | `:memory:` nos unitários/e2e; Compose usa volume real |
 | Prometheus / OTel export | Fora do MVP Nest | Snapshot JSON in-memory + docs de evolução |
 | Gate de % mínimo de coverage | Lab didático, não produto | Summary no CI; `test:cov` local opcional |

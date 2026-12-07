@@ -6,7 +6,7 @@ Laboratório incremental de **assistente FAQ empresarial** com NestJS, Telegram,
 
 Guia de estudo: [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md) · cobertura: [`docs/cobertura-testes.md`](docs/cobertura-testes.md).
 
-> **Passo 6 (atual):** desenho da evolução para WhatsApp (Cloud API, webhook, custos, adaptador de canal) + README de portfólio. Canal implementado continua sendo **Telegram**.
+> **Passo 7 (atual):** ajuste de prompt/retrieve para modelo leve (`llama3.2:1b`) — evita “Não sei.” com fontes quando o chunk de preço já foi recuperado. Canal implementado continua sendo **Telegram**.
 
 ## Visão geral
 
@@ -128,6 +128,7 @@ Copie [`.env.example`](.env.example) → `.env`. Só placeholders no exemplo; **
 | `TELEGRAM_BOT_TOKEN` | _(vazio)_ | Sem token → bot off, app sobe |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | No Compose: `http://ollama:11434` |
 | `OLLAMA_CHAT_MODEL` | `llama3.2:1b` | Chat RAG |
+| `OLLAMA_CHAT_TEMPERATURE` | `0.1` | Temperatura do generate (passo 7) |
 | `OLLAMA_EMBED_MODEL` | `nomic-embed-text` | Embeddings |
 | `OLLAMA_PORT` | `11434` | Publish Compose |
 | `KNOWLEDGE_DIR` | `knowledge` | Markdown fonte |
@@ -135,6 +136,7 @@ Copie [`.env.example`](.env.example) → `.env`. Só placeholders no exemplo; **
 | `KNOWLEDGE_INGEST_ON_BOOT` | `true` | `false` em testes/CI |
 | `RAG_TOP_K` | `3` | Chunks no prompt |
 | `RAG_MIN_SCORE` | `0.35` | Limiar cosseno |
+| `RAG_SCORE_RATIO` | `0.95` | Corte relativo ao melhor score (passo 7; `1` desliga) |
 | `SQLITE_PATH` | `./data/session.sqlite` | `:memory:` em testes |
 | `SESSION_WINDOW_SIZE` | `8` | Mensagens por chat |
 
@@ -149,6 +151,9 @@ Copie [`.env.example`](.env.example) → `.env`. Só placeholders no exemplo; **
 | 4 | Sessão por usuário (SQLite) | [`passo-04-sessao-sqlite.md`](docs/passo-04-sessao-sqlite.md) | ✅ |
 | 5 | Observabilidade leve + CI | [`passo-05-observabilidade-ci.md`](docs/passo-05-observabilidade-ci.md) | ✅ |
 | 6 | WhatsApp — desenho / decisões (sem código) | [`passo-06-whatsapp.md`](docs/passo-06-whatsapp.md) | ✅ doc |
+| 7 | Ajuste prompt RAG (1B / ruído top-k / fontes) | [`passo-07-ajuste-prompt-rag.md`](docs/passo-07-ajuste-prompt-rag.md) | ✅ |
+
+Verificação manual do passo 7 (Ollama no host): `node scripts/verify-rag-prompt.mjs`.
 
 ## Demo (conversa exemplo)
 

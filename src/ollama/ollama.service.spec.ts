@@ -10,6 +10,7 @@ describe('OllamaService', () => {
     process.env.OLLAMA_BASE_URL = 'http://ollama.test:11434';
     process.env.OLLAMA_EMBED_MODEL = 'nomic-embed-text';
     process.env.OLLAMA_CHAT_MODEL = 'llama3.2:1b';
+    process.env.OLLAMA_CHAT_TEMPERATURE = '0.1';
     warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     fetchSpy = jest.spyOn(global, 'fetch');
     service = new OllamaService();
@@ -21,6 +22,7 @@ describe('OllamaService', () => {
     delete process.env.OLLAMA_BASE_URL;
     delete process.env.OLLAMA_EMBED_MODEL;
     delete process.env.OLLAMA_CHAT_MODEL;
+    delete process.env.OLLAMA_CHAT_TEMPERATURE;
   });
 
   describe('ping', () => {
@@ -92,9 +94,11 @@ describe('OllamaService', () => {
       const body = JSON.parse(rawBody) as {
         model: string;
         stream: boolean;
+        options?: { temperature?: number };
       };
       expect(body.model).toBe('llama3.2:1b');
       expect(body.stream).toBe(false);
+      expect(body.options?.temperature).toBe(0.1);
     });
 
     it('retorna null quando Ollama chat está fora', async () => {
@@ -111,8 +115,9 @@ describe('OllamaService', () => {
       expect(fetchSpy).not.toHaveBeenCalled();
     });
 
-    it('expõe o modelo de chat configurável', () => {
+    it('expõe o modelo e a temperatura de chat configuráveis', () => {
       expect(service.getChatModel()).toBe('llama3.2:1b');
+      expect(service.getChatTemperature()).toBe(0.1);
     });
   });
 });
