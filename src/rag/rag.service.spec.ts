@@ -1,0 +1,139 @@
+import { Logger } from '@nestjs/common';
+import type { KnowledgeIngestionService } from '../knowledge/knowledge.ingestion.service';
+import type { KnowledgeIndex } from '../knowledge/knowledge.types';
+import type { OllamaService } from '../ollama/ollama.service';
+import { FALLBACK_MESSAGE, UNAVAILABLE_MESSAGE } from './rag.prompt';
+import { RagService } from './rag.service';
+
+describe('RagService', () => {
+  let warnSpy: jest.SpyInstance;
+  let logSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    process.env.RAG_TOP_K = '2';
+    process.env.RAG_MIN_SCORE = '0.5';
+    warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+  });
+
+  afterEach(() => {
+    warnSpy.mockRestore();
+    logSpy.mockRestore();
+    delete process.env.RAG_TOP_K;
+    delete process.env.RAG_MIN_SCORE;
+  });
+
+  function buildService(opts: {
+    index: KnowledgeIndex | null;
+    embed?: OllamaService['embed'];
+    chat?: OllamaService['chat'];
+  }): RagService {
+    const ingestion = {
+      getIndex: () => opts.index,
+      getChunkCount: () => opts.index?.chunks.length ?? 0,
+    } as unknown as KnowledgeIngestionService;
+
+    const ollama = {
+      embed: opts.embed ?? jest.fn().mockResolvedValue([1, 0, 0]),
+      chat:
+        opts.chat ??
+        jest.fn().mockResolvedValue('Resposta gerada pelo modelo.'),
+    } as unknown as OllamaService;
+
+    return new RagService(ingestion, ollama);
+  }
+
+  const readyIndex: KnowledgeIndex = {
+    version: 1,
+    model: 'nomic-embed-text',
+    createdAt: '2026-12-07T00:00:00.000Z',
+    status: 'ready',
+    chunks: [
+      {
+        id: 'produtos.md#linha-essencial',
+        sourceFile: 'produtos.md',
+        heading: 'Linha Essencial',
+        content: 'Plano Básico custa R$ 99/mês.',
+        embedding: [1, 0, 0],
+      },
+      {
+        id: 'horarios.md#atendimento',
+        sourceFile: 'horarios.md',
+        heading: 'Atendimento',
+        content: 'Segunda a sexta, 9h às 18h.',
+        embedding: [0, 1, 0],
+      },
+    ],
+  };
+
+  it('responde com citação quando há contexto relevante', async () => {
+    const service = buildService({ index: readyIndex });
+    const result = await service.answer('Quanto custa o plano básico?');
+
+    expect(result.kind).toBe('ok');
+    expect(result.text).toContain('Resposta gerada pelo modelo.');
+    expect(result.text).toContain('Fontes:');
+    expect(result.text).toContain('produtos.md › Linha Essencial');
+    expect(result.sources).toHaveLength(1);
+  });
+
+  it('faz fallback quando nenhum chunk passa do limiar', async () => {
+    const service = buildService({
+      index: readyIndex,
+      embed: jest.fn().mockResolvedValue([0, 0, 1]),
+    });
+
+    const result = await service.answer('assunto fora da base');
+
+    expect(result.kind).toBe('fallback');
+    expect(result.text).toBe(FALLBACK_MESSAGE);
+    expect(result.sources).toEqual([]);
+  });
+
+  it('retorna unavailable sem índice utilizável', async () => {
+    const service = buildService({
+      index: {
+        ...readyIndex,
+        chunks: readyIndex.chunks.map((chunk) => ({
+          ...chunk,
+          embedding: [],
+        })),
+      },
+    });
+
+    const result = await service.answer('qualquer coisa');
+
+    expect(result.kind).toBe('unavailable');
+    expect(result.text).toBe(UNAVAILABLE_MESSAGE);
+  });
+
+  it('retorna unavailable quando embed da pergunta falha', async () => {
+    const service = buildService({
+      index: readyIndex,
+      embed: jest.fn().mockResolvedValue(null),
+    });
+
+    const result = await service.answer('pergunta');
+
+    expect(result.kind).toBe('unavailable');
+    expect(result.text).toBe(UNAVAILABLE_MESSAGE);
+  });
+
+  it('retorna unavailable quando chat falha após retrieve', async () => {
+    const service = buildService({
+      index: readyIndex,
+      chat: jest.fn().mockResolvedValue(null),
+    });
+
+    const result = await service.answer('Quanto custa o plano básico?');
+
+    expect(result.kind).toBe('unavailable');
+    expect(result.sources.length).toBeGreaterThan(0);
+  });
+
+  it('lê topK e minScore das envs', () => {
+    const service = buildService({ index: readyIndex });
+    expect(service.getTopK()).toBe(2);
+    expect(service.getMinScore()).toBe(0.5);
+  });
+});

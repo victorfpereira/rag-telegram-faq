@@ -1,30 +1,18 @@
-import {
-  ECHO_PREFIX,
-  formatEchoReply,
-  WELCOME_MESSAGE,
-} from './telegram.messages';
+import { THINKING_MESSAGE, WELCOME_MESSAGE } from './telegram.messages';
 
 describe('telegram.messages', () => {
   describe('WELCOME_MESSAGE', () => {
-    it('deve ser em português e mencionar /start', () => {
+    it('deve ser em português e mencionar FAQ / knowledge', () => {
       expect(WELCOME_MESSAGE).toContain('Olá');
       expect(WELCOME_MESSAGE).toContain('/start');
-      expect(WELCOME_MESSAGE).toContain('eco');
+      expect(WELCOME_MESSAGE).toContain('knowledge/');
+      expect(WELCOME_MESSAGE.toLowerCase()).toContain('não sei');
     });
   });
 
-  describe('formatEchoReply', () => {
-    it('deve prefixar o texto com eco:', () => {
-      expect(formatEchoReply('olá mundo')).toBe(`${ECHO_PREFIX}olá mundo`);
-    });
-
-    it('deve fazer trim antes de ecoar', () => {
-      expect(formatEchoReply('  hi  ')).toBe(`${ECHO_PREFIX}hi`);
-    });
-
-    it('deve retornar null para texto vazio', () => {
-      expect(formatEchoReply('')).toBeNull();
-      expect(formatEchoReply('   ')).toBeNull();
+  describe('THINKING_MESSAGE', () => {
+    it('avisa que está consultando a base', () => {
+      expect(THINKING_MESSAGE).toContain('Consultando');
     });
   });
 });

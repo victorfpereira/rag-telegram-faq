@@ -1,28 +1,134 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { KnowledgeIngestionService } from '../knowledge/knowledge.ingestion.service';
+import { OllamaService } from '../ollama/ollama.service';
+import {
+  buildRagPrompt,
+  FALLBACK_MESSAGE,
+  formatAnswerWithSources,
+  UNAVAILABLE_MESSAGE,
+} from './rag.prompt';
+import { retrieveTopK } from './rag.retrieve';
+import type { RagAnswer } from './rag.types';
 
 /**
- * Pipeline RAG.
- * Passo 2: expõe o índice ingerido. Passo 3: retrieve + resposta com fonte.
+ * Pipeline RAG: embed pergunta → retrieve top-k → prompt → chat → citação.
  */
 @Injectable()
 export class RagService {
   private readonly logger = new Logger(RagService.name);
+  private readonly topK: number;
+  private readonly minScore: number;
 
-  constructor(private readonly ingestion: KnowledgeIngestionService) {}
+  constructor(
+    private readonly ingestion: KnowledgeIngestionService,
+    private readonly ollama: OllamaService,
+  ) {
+    this.topK = parsePositiveInt(process.env.RAG_TOP_K, 3);
+    this.minScore = parseScore(process.env.RAG_MIN_SCORE, 0.35);
+  }
 
   getIndexedChunkCount(): number {
     return this.ingestion.getChunkCount();
   }
 
-  answer(question: string): Promise<string> {
-    void question;
-    const chunks = this.ingestion.getChunkCount();
-    this.logger.warn(
-      `RagService.answer é stub (índice com ${chunks} chunk(s)) — retrieve no passo 3.`,
-    );
-    return Promise.resolve(
-      'RAG retrieve ainda não implementado. Consulte docs/evolucao-assistente.md.',
-    );
+  getTopK(): number {
+    return this.topK;
   }
+
+  getMinScore(): number {
+    return this.minScore;
+  }
+
+  async answer(question: string): Promise<RagAnswer> {
+    const trimmed = question.trim();
+    if (trimmed.length === 0) {
+      return {
+        kind: 'fallback',
+        text: FALLBACK_MESSAGE,
+        sources: [],
+      };
+    }
+
+    const index = this.ingestion.getIndex();
+    const embeddedChunks =
+      index?.chunks.filter((chunk) => chunk.embedding.length > 0) ?? [];
+
+    if (embeddedChunks.length === 0) {
+      this.logger.warn(
+        'Índice sem embeddings utilizáveis — respondendo unavailable.',
+      );
+      return {
+        kind: 'unavailable',
+        text: UNAVAILABLE_MESSAGE,
+        sources: [],
+      };
+    }
+
+    const queryEmbedding = await this.ollama.embed(trimmed);
+    if (queryEmbedding === null) {
+      this.logger.warn(
+        'Falha ao embedar a pergunta — respondendo unavailable.',
+      );
+      return {
+        kind: 'unavailable',
+        text: UNAVAILABLE_MESSAGE,
+        sources: [],
+      };
+    }
+
+    const sources = retrieveTopK(queryEmbedding, embeddedChunks, {
+      topK: this.topK,
+      minScore: this.minScore,
+    });
+
+    if (sources.length === 0) {
+      this.logger.log(
+        `Nenhum chunk acima do limiar ${this.minScore} — fallback.`,
+      );
+      return {
+        kind: 'fallback',
+        text: FALLBACK_MESSAGE,
+        sources: [],
+      };
+    }
+
+    const prompt = buildRagPrompt(trimmed, sources);
+    const generated = await this.ollama.chat(prompt);
+    if (generated === null) {
+      this.logger.warn('Falha no chat Ollama — respondendo unavailable.');
+      return {
+        kind: 'unavailable',
+        text: UNAVAILABLE_MESSAGE,
+        sources,
+      };
+    }
+
+    return {
+      kind: 'ok',
+      text: formatAnswerWithSources(generated, sources),
+      sources,
+    };
+  }
+}
+
+function parsePositiveInt(value: string | undefined, fallback: number): number {
+  if (value === undefined || value.trim() === '') {
+    return fallback;
+  }
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return fallback;
+  }
+  return parsed;
+}
+
+function parseScore(value: string | undefined, fallback: number): number {
+  if (value === undefined || value.trim() === '') {
+    return fallback;
+  }
+  const parsed = Number.parseFloat(value);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
+    return fallback;
+  }
+  return parsed;
 }

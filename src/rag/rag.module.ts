@@ -1,12 +1,13 @@
 import { Module } from '@nestjs/common';
 import { KnowledgeModule } from '../knowledge/knowledge.module';
+import { OllamaModule } from '../ollama/ollama.module';
 import { RagService } from './rag.service';
 
 /**
- * Pipeline RAG (ingestão no passo 2 via KnowledgeModule; retrieve no passo 3).
+ * Pipeline RAG (retrieve + prompt + chat Ollama + citação).
  */
 @Module({
-  imports: [KnowledgeModule],
+  imports: [KnowledgeModule, OllamaModule],
   providers: [RagService],
   exports: [RagService],
 })
