@@ -22,6 +22,12 @@
 | RAG (passo 3) | cosseno, retrieve top-k + limiar, prompt/fontes, `RagService.answer` (ok / fallback / unavailable / histórico / métricas) |
 | Sessão (passo 4) | `SessionStore` em `:memory:` (+ `ping`); helpers de histórico; `SessionService` (janela/prune/clear/ping); e2e com `SQLITE_PATH=:memory:` |
 
+## Passo 6 e a suite
+
+O passo 6 ([`passo-06-whatsapp.md`](passo-06-whatsapp.md)) é **somente documentação** (desenho WhatsApp + README de portfólio + ajustes de Compose). **Não** há módulo `whatsapp/`, webhook nem novos specs — de propósito: o CI não deve depender de Meta/Twilio/Baileys.
+
+Quando um passo futuro implementar o adaptador, o padrão sugerido é o mesmo do Telegram: handlers com payloads fixture + core RAG/sessão mockado; Graph API fora do CI.
+
 ## Gaps fora de escopo (proxies no lab)
 
 | Gap | Por quê | Proxy |
@@ -33,6 +39,8 @@
 | Arquivo SQLite em disco no CI | I/O e path frágeis | `:memory:` nos unitários/e2e; Compose usa volume real |
 | Prometheus / OTel export | Fora do MVP Nest | Snapshot JSON in-memory + docs de evolução |
 | Gate de % mínimo de coverage | Lab didático, não produto | Summary no CI; `test:cov` local opcional |
+| WhatsApp Cloud API / Twilio | Fora do MVP (passo 6 = docs) | Desenho em `passo-06-whatsapp.md`; sem testes de canal |
+| `docker compose up` no agente Cloud | Sem daemon Docker em alguns runners | Lint/build/test + revisão estática; Compose na máquina local |
 
 ## Como rodar
 

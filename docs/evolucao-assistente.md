@@ -1,6 +1,6 @@
 # Evolução do Assistente FAQ (NestJS + Telegram + Ollama + RAG)
 
-Guia incremental do que vamos construir neste lab: conceitos, ordem das mudanças e decisões.
+Guia incremental do que construímos neste lab: conceitos, ordem das mudanças e decisões.
 
 Espelho didático da estrutura dos labs [kafka-lab](https://github.com/victorfpereira/kafka-lab) e [rabbitmq-lab](https://github.com/victorfpereira/rabbitmq-lab), com **bot Telegram + RAG + Ollama** no lugar de mensageria.
 
@@ -19,7 +19,7 @@ Aprender um assistente de FAQ empresarial em **Node.js / TypeScript / NestJS**, 
 - Docker Compose para demo de portfólio
 - CI no GitHub Actions
 - observabilidade leve (logs, readiness, métricas)
-- (futuro) canal WhatsApp como evolução documentada
+- evolução **documentada** para WhatsApp (adaptador de canal; sem código no MVP)
 
 ---
 
@@ -39,6 +39,8 @@ Aprender um assistente de FAQ empresarial em **Node.js / TypeScript / NestJS**, 
 | **Sessão** | Histórico curto por `chatId` (SQLite). |
 | **Readiness** | Probe que reporta se dependências (Ollama, índice, SQLite) estão utilizáveis. |
 | **Correlação** | Campo (`chatId`) que amarra logs de uma conversa sem expor o texto. |
+| **Adaptador de canal** | Borda que traduz updates de um messenger → `sessionId` + texto e envia a reply (Telegram hoje; WhatsApp no desenho do passo 6). |
+| **Webhook** | HTTP público que recebe eventos (ex.: WhatsApp Cloud API); contraste com long polling do Telegram. |
 
 Fluxo mental deste lab: **Telegram → sessão → NestJS → retrieve(docs) → Ollama → resposta (+ fonte)** + **logs/métricas/ready**.
 
@@ -92,16 +94,20 @@ Detalhes: [`passo-05-observabilidade-ci.md`](passo-05-observabilidade-ci.md).
 - CI: lint · build · unit · e2e · cache npm
 - Doc de cobertura: [`cobertura-testes.md`](cobertura-testes.md)
 
-### Passo 6 (futuro) — WhatsApp como canal extra
+### Passo 6 — WhatsApp como canal extra (desenho) ✅
 
-- Documentar Evolution API / Baileys como próximo passo; fora do MVP
+Detalhes: [`passo-06-whatsapp.md`](passo-06-whatsapp.md).
+
+- Cloud API, webhook, custos/burocracia; adaptador na borda reusando RAG/sessão
+- Alternativas Twilio / Baileys / Evolution e trade-offs — **sem implementar** o canal
+- README de portfólio (Mermaid, Compose, demo, roadmap)
 
 ---
 
 ## 4. Mapa rápido do estado atual
 
 ```text
-[passo 5]
+[passo 6 — docs; runtime = passo 5]
 Telegram (grammy) → chatId + pergunta
   → SessionService (SQLite, janela)
   → embed(query±histórico) → retrieve cosseno
@@ -113,11 +119,12 @@ HTTP GET /ready  → ollama | index | sqlite
 HTTP GET /metrics → contadores RAG
 knowledge/*.md → embeddings → data/embeddings-index.json
 data/session.sqlite → volume app_data (Compose)
-Docker Compose = app + Ollama
+Docker Compose = app + Ollama (healthchecks)
 CI = lint · build · unit · e2e (sem Ollama/token)
+WhatsApp = só documentação (adaptador futuro)
 ```
 
-**Estado hoje:** Passo 5 — observabilidade leve + CI reforçada. WhatsApp fica para o futuro.
+**Estado hoje:** Passo 6 — evolução WhatsApp documentada + acabamento de portfólio. Runtime do bot permanece Telegram (passos 1–5).
 
 ---
 
@@ -129,7 +136,7 @@ CI = lint · build · unit · e2e (sem Ollama/token)
 4. **RAG + fallback** — o diferencial de portfólio (não é chatbot genérico).
 5. **Sessão** — UX mínima sem complicar.
 6. **CI / observabilidade** — padrão dos labs de mensageria.
-7. **WhatsApp** — só depois, como evolução consciente.
+7. **WhatsApp (desenho)** — só depois, como evolução consciente e adaptador — sem misturar burocracia Meta no MVP.
 
 Cada passo deve manter o anterior funcionando; o projeto é um laboratório incremental, não um big-bang.
 
@@ -139,7 +146,7 @@ Cada passo deve manter o anterior funcionando; o projeto é um laboratório incr
 
 | Peça | Papel |
 |------|--------|
-| `README.md` | Operação, stack, smoke, tabela de passos |
+| `README.md` | Operação, stack, smoke, tabela de passos, demo, roadmap |
 | `docs/evolucao-assistente.md` | Este índice (conceitos + linha do tempo) |
 | `docs/passo-XX-*.md` | Um passo: o que foi feito, decisões, alternativas, como inspecionar |
 | `docs/cobertura-testes.md` | Suite Jest: o que cobre, gaps, como rodar |
