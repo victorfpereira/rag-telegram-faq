@@ -66,12 +66,12 @@ Detalhes: [`passo-02-ingestao-knowledge.md`](passo-02-ingestao-knowledge.md).
 - Ler `.md`, chunking por `##`, embeddings (Ollama `nomic-embed-text`)
 - Índice local em JSON (`data/embeddings-index.json`); boot sem Ollama com warning
 
-### Passo 3 — RAG + resposta com fonte
+### Passo 3 — RAG + resposta com fonte ✅
 
-Placeholder: [`passo-03-rag-resposta.md`](passo-03-rag-resposta.md).
+Detalhes: [`passo-03-rag-resposta.md`](passo-03-rag-resposta.md).
 
-- Retrieve top-k → prompt restrito à base → Ollama chat
-- Citar arquivo/seção; fallback “não encontrei na base”
+- Retrieve top-k (cosseno) → prompt restrito à base → Ollama chat (`OLLAMA_CHAT_MODEL`)
+- Citar arquivo/seção (anexo determinístico); fallback / unavailable configuráveis (`RAG_MIN_SCORE`, `RAG_TOP_K`)
 
 ### Passo 4 — Sessão por usuário (SQLite)
 
@@ -84,7 +84,7 @@ Placeholder: [`passo-04-sessao-sqlite.md`](passo-04-sessao-sqlite.md).
 Placeholder: [`passo-05-observabilidade-ci.md`](passo-05-observabilidade-ci.md).
 
 - Logs estruturados, health, workflow GitHub Actions
-- Doc de cobertura quando houver testes
+- Doc de cobertura: [`cobertura-testes.md`](cobertura-testes.md)
 
 ### Passo 6 (futuro) — WhatsApp como canal extra
 
@@ -95,15 +95,17 @@ Placeholder: [`passo-05-observabilidade-ci.md`](passo-05-observabilidade-ci.md).
 ## 4. Mapa rápido do estado atual
 
 ```text
-[passo 2]
-Telegram (grammy, long polling) → /start + eco
+[passo 3]
+Telegram (grammy) → pergunta
+  → embed(pergunta) → retrieve cosseno (top-k + limiar)
+  → prompt restrito → Ollama chat → resposta + Fontes
+  → fallback se score baixo | unavailable se Ollama/índice fora
 HTTP GET /health → NestJS
-knowledge/*.md → chunk ## → Ollama embed → data/embeddings-index.json
-módulos: knowledge (ingestão) | rag (stub answer) | ollama | session (stub)
+knowledge/*.md → chunk ## → embeddings → data/embeddings-index.json
 Docker Compose = app + Ollama
 ```
 
-**Estado hoje:** Passo 2 — ingestão + embeddings locais. Retrieve/chat no passo 3.
+**Estado hoje:** Passo 3 — RAG com citação e fallback. Sessão SQLite no passo 4.
 
 ---
 
@@ -128,5 +130,5 @@ Cada passo deve manter o anterior funcionando; o projeto é um laboratório incr
 | `README.md` | Operação, stack, smoke, tabela de passos |
 | `docs/evolucao-assistente.md` | Este índice (conceitos + linha do tempo) |
 | `docs/passo-XX-*.md` | Um passo: o que foi feito, decisões, alternativas, como inspecionar |
-| `docs/cobertura-testes.md` | Quando houver suite (como nos labs) |
+| `docs/cobertura-testes.md` | Suite Jest: o que cobre, gaps, como rodar |
 | `knowledge/*.md` | Base de conhecimento da “empresa” |

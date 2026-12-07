@@ -5,9 +5,14 @@ export interface OllamaEmbedOptions {
   timeoutMs?: number;
 }
 
+export interface OllamaChatOptions {
+  /** Timeout HTTP em ms (padrão 60s — chat local pode ser lento). */
+  timeoutMs?: number;
+}
+
 /**
- * Cliente HTTP mínimo do Ollama.
- * Embeddings no passo 2; chat no passo 3. Falhas viram `null` + log (degradação graciosa).
+ * Cliente HTTP mínimo do Ollama (embeddings + chat).
+ * Falhas viram `null` + log (degradação graciosa — app sobe sem Ollama).
  */
 @Injectable()
 export class OllamaService {
@@ -16,7 +21,9 @@ export class OllamaService {
     process.env.OLLAMA_BASE_URL ?? 'http://localhost:11434';
   private readonly embedModel =
     process.env.OLLAMA_EMBED_MODEL ?? 'nomic-embed-text';
-  private readonly defaultTimeoutMs = 5_000;
+  private readonly chatModel = process.env.OLLAMA_CHAT_MODEL ?? 'llama3.2:1b';
+  private readonly defaultEmbedTimeoutMs = 5_000;
+  private readonly defaultChatTimeoutMs = 60_000;
 
   getBaseUrl(): string {
     return this.baseUrl;
@@ -24,6 +31,10 @@ export class OllamaService {
 
   getEmbedModel(): string {
     return this.embedModel;
+  }
+
+  getChatModel(): string {
+    return this.chatModel;
   }
 
   /**
@@ -39,7 +50,7 @@ export class OllamaService {
       return null;
     }
 
-    const timeoutMs = options.timeoutMs ?? this.defaultTimeoutMs;
+    const timeoutMs = options.timeoutMs ?? this.defaultEmbedTimeoutMs;
     const url = `${this.baseUrl.replace(/\/$/, '')}/api/embeddings`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -85,12 +96,58 @@ export class OllamaService {
     }
   }
 
-  chat(prompt: string): Promise<string> {
-    void prompt;
-    this.logger.warn(
-      `OllamaService.chat é stub (base=${this.baseUrl}) — chat real no passo 3.`,
-    );
-    return Promise.resolve('Ollama chat ainda não implementado.');
+  /**
+   * Gera resposta via `POST /api/generate` (stream=false).
+   * Retorna `null` se Ollama/modelo estiver indisponível.
+   */
+  async chat(
+    prompt: string,
+    options: OllamaChatOptions = {},
+  ): Promise<string | null> {
+    const trimmed = prompt.trim();
+    if (trimmed.length === 0) {
+      return null;
+    }
+
+    const timeoutMs = options.timeoutMs ?? this.defaultChatTimeoutMs;
+    const url = `${this.baseUrl.replace(/\/$/, '')}/api/generate`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: this.chatModel,
+          prompt: trimmed,
+          stream: false,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        this.logger.warn(
+          `Ollama chat HTTP ${response.status} em ${url} (modelo=${this.chatModel}).`,
+        );
+        return null;
+      }
+
+      const body = (await response.json()) as { response?: unknown };
+      if (typeof body.response !== 'string' || body.response.trim() === '') {
+        this.logger.warn('Resposta Ollama chat sem texto válido.');
+        return null;
+      }
+
+      return body.response.trim();
+    } catch (err: unknown) {
+      this.logger.warn(
+        `Ollama chat indisponível (${url}): ${describeError(err)}.`,
+      );
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }
 

@@ -5,17 +5,21 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { Bot, Context } from 'grammy';
-import { formatEchoReply, WELCOME_MESSAGE } from './telegram.messages';
+import { RagService } from '../rag/rag.service';
+import { THINKING_MESSAGE, WELCOME_MESSAGE } from './telegram.messages';
 
 /**
  * Bot Telegram via grammy (long polling).
  * Sem TELEGRAM_BOT_TOKEN a app sobe só com health; o bot não inicia.
+ * Texto livre → pipeline RAG (passo 3).
  */
 @Injectable()
 export class TelegramService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TelegramService.name);
   private bot: Bot | undefined;
   private started = false;
+
+  constructor(private readonly rag: RagService) {}
 
   onModuleInit(): void {
     this.start();
@@ -107,11 +111,24 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const reply = formatEchoReply(text);
-    if (reply === null) {
+    const trimmed = text.trim();
+    if (trimmed.length === 0) {
       return;
     }
 
-    await ctx.reply(reply);
+    await ctx.reply(THINKING_MESSAGE);
+
+    try {
+      const answer = await this.rag.answer(trimmed);
+      await ctx.reply(answer.text);
+    } catch (err: unknown) {
+      this.logger.error(
+        'Falha ao responder via RAG.',
+        err instanceof Error ? err.stack : String(err),
+      );
+      await ctx.reply(
+        'Ocorreu um erro ao consultar a base. Tente novamente em instantes.',
+      );
+    }
   }
 }
