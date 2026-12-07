@@ -6,7 +6,7 @@ Laboratório incremental de **assistente FAQ empresarial** com NestJS, Telegram,
 
 Guia de estudo: [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md).
 
-> **Passo 1 (atual):** bot Telegram (`grammy`) com `/start` + eco; health HTTP; RAG e sessão ainda stubs.
+> **Passo 2 (atual):** ingestão de `knowledge/*.md` (chunking + embeddings Ollama → índice JSON local); bot Telegram eco; health HTTP. Retrieve/chat no passo 3.
 
 ## Passos do lab
 
@@ -14,7 +14,7 @@ Guia de estudo: [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md).
 |------:|------|-----|--------|
 | 0 | Scaffold NestJS + docs + Docker + knowledge | [`passo-00-scaffold.md`](docs/passo-00-scaffold.md) | ✅ |
 | 1 | Bot Telegram eco / comandos básicos | [`passo-01-telegram-basico.md`](docs/passo-01-telegram-basico.md) | ✅ |
-| 2 | Ingestão `knowledge/` + embeddings | [`passo-02-ingestao-knowledge.md`](docs/passo-02-ingestao-knowledge.md) | planejado |
+| 2 | Ingestão `knowledge/` + embeddings | [`passo-02-ingestao-knowledge.md`](docs/passo-02-ingestao-knowledge.md) | ✅ |
 | 3 | RAG + resposta com fonte / fallback | [`passo-03-rag-resposta.md`](docs/passo-03-rag-resposta.md) | planejado |
 | 4 | Sessão por usuário (SQLite) | [`passo-04-sessao-sqlite.md`](docs/passo-04-sessao-sqlite.md) | planejado |
 | 5 | Observabilidade leve + CI | [`passo-05-observabilidade-ci.md`](docs/passo-05-observabilidade-ci.md) | planejado |
@@ -27,11 +27,12 @@ Guia de estudo: [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md).
 | Peça | Uso |
 |------|-----|
 | Node.js 22 + TypeScript | runtime |
-| NestJS | app HTTP + módulos (`health`, `telegram`, `rag`, `ollama`, `session`) |
+| NestJS | app HTTP + módulos (`health`, `telegram`, `knowledge`, `rag`, `ollama`, `session`) |
 | grammy | bot Telegram (long polling no lab) |
-| Ollama | LLM local chat + embeddings (**passos 2–3**) |
+| Ollama | embeddings (`nomic-embed-text`); chat no passo 3 |
 | `knowledge/*.md` | base de conhecimento fictícia (Acme Demo) |
-| SQLite | sessão / índice simples (**passo 4**) |
+| Índice JSON | `data/embeddings-index.json` (passo 2) |
+| SQLite | sessão por usuário (**passo 4**) |
 | Docker Compose | serviços `app` + `ollama` |
 | GitHub Actions | lint · build · test |
 
@@ -44,7 +45,7 @@ npm install
 npm run start:dev
 ```
 
-App em `http://localhost:3000` (ou `PORT` do `.env`). Sem token, o health sobe e o log avisa que o bot não iniciou.
+App em `http://localhost:3000` (ou `PORT` do `.env`). Sem token e/ou sem Ollama, o health sobe com warnings claros.
 
 ### Docker Compose
 
@@ -53,13 +54,16 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Ollama sobe em `:11434`. Puxar modelo leve (quando for usar chat/embeddings):
+Ollama sobe em `:11434`. Puxar modelos:
 
 ```bash
-docker exec -it rag-telegram-faq-ollama ollama pull llama3.2:1b
 # embeddings (passo 2):
 docker exec -it rag-telegram-faq-ollama ollama pull nomic-embed-text
+# chat (passo 3):
+docker exec -it rag-telegram-faq-ollama ollama pull llama3.2:1b
 ```
+
+Reinicie a `app` após o pull para re-ingerir com embeddings.
 
 ## Smoke
 
@@ -67,6 +71,8 @@ docker exec -it rag-telegram-faq-ollama ollama pull nomic-embed-text
 curl -s http://localhost:3000/health
 # {"status":"ok","service":"rag-telegram-faq","timestamp":"..."}
 ```
+
+Com Ollama + `nomic-embed-text`, o log de boot deve mencionar ingestão `[ready]` e existir `data/embeddings-index.json`.
 
 Com `TELEGRAM_BOT_TOKEN` preenchido:
 
@@ -93,7 +99,7 @@ Telegram (grammy)
 SQLite = sessão por chatId
 ```
 
-No passo 1: Telegram eco + health. RAG/sessão ainda stubs.
+No passo 2: Telegram eco + health + índice de embeddings local. Retrieve ainda no passo 3.
 
 ## Links
 
@@ -102,6 +108,7 @@ No passo 1: Telegram eco + health. RAG/sessão ainda stubs.
 | Health | `GET :3000/health` |
 | Ollama | `localhost:11434` |
 | Knowledge | [`knowledge/`](knowledge/) |
+| Índice embeddings | `data/embeddings-index.json` (gerado no boot) |
 | Evolução | [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md) |
 
 ## CI

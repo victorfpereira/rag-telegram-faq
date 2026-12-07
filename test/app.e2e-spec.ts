@@ -7,8 +7,12 @@ import { HealthStatus } from './../src/health/health.types';
 
 describe('HealthController (e2e)', () => {
   let app: INestApplication<App>;
+  const previousIngestFlag = process.env.KNOWLEDGE_INGEST_ON_BOOT;
 
   beforeEach(async () => {
+    // Evita chamar Ollama no smoke HTTP (passo 2 degrada com warning no boot real).
+    process.env.KNOWLEDGE_INGEST_ON_BOOT = 'false';
+
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -30,5 +34,10 @@ describe('HealthController (e2e)', () => {
 
   afterEach(async () => {
     await app.close();
+    if (previousIngestFlag === undefined) {
+      delete process.env.KNOWLEDGE_INGEST_ON_BOOT;
+    } else {
+      process.env.KNOWLEDGE_INGEST_ON_BOOT = previousIngestFlag;
+    }
   });
 });

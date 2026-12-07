@@ -12,6 +12,10 @@ services:
       OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       KNOWLEDGE_DIR: knowledge
+      KNOWLEDGE_INDEX_PATH: data/embeddings-index.json
+      KNOWLEDGE_INGEST_ON_BOOT: "true"
+    volumes:
+      - app_data:/app/data
     depends_on:
       - ollama
     restart: unless-stopped
@@ -27,3 +31,4 @@ services:
 
 volumes:
   ollama_data:
+  app_data:
