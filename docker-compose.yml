@@ -14,7 +14,12 @@ services:
       KNOWLEDGE_DIR: knowledge
       KNOWLEDGE_INDEX_PATH: data/embeddings-index.json
       KNOWLEDGE_INGEST_ON_BOOT: "true"
+      SQLITE_PATH: data/session.sqlite
+      SESSION_WINDOW_SIZE: ${SESSION_WINDOW_SIZE:-8}
+      RAG_TOP_K: ${RAG_TOP_K:-3}
+      RAG_MIN_SCORE: ${RAG_MIN_SCORE:-0.35}
     volumes:
+      # Índice JSON + session.sqlite (passo 4)
       - app_data:/app/data
     depends_on:
       - ollama

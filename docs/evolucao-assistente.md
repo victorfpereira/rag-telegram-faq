@@ -37,7 +37,7 @@ Aprender um assistente de FAQ empresarial em **Node.js / TypeScript / NestJS**, 
 | **Fallback** | Resposta padrão quando a busca não encontra trecho útil. |
 | **Sessão** | Histórico curto por `chatId` (SQLite). |
 
-Fluxo mental deste lab: **Telegram → NestJS → retrieve(docs) → Ollama → resposta (+ fonte)**.
+Fluxo mental deste lab: **Telegram → sessão → NestJS → retrieve(docs) → Ollama → resposta (+ fonte)**.
 
 ---
 
@@ -73,11 +73,12 @@ Detalhes: [`passo-03-rag-resposta.md`](passo-03-rag-resposta.md).
 - Retrieve top-k (cosseno) → prompt restrito à base → Ollama chat (`OLLAMA_CHAT_MODEL`)
 - Citar arquivo/seção (anexo determinístico); fallback / unavailable configuráveis (`RAG_MIN_SCORE`, `RAG_TOP_K`)
 
-### Passo 4 — Sessão por usuário (SQLite)
+### Passo 4 — Sessão por usuário (SQLite) ✅
 
-Placeholder: [`passo-04-sessao-sqlite.md`](passo-04-sessao-sqlite.md).
+Detalhes: [`passo-04-sessao-sqlite.md`](passo-04-sessao-sqlite.md).
 
-- Histórico curto por `chatId`; limpar com `/reset`
+- Histórico curto por `chatId` (`node:sqlite`); janela `SESSION_WINDOW_SIZE`; `/reset`
+- Histórico no retrieve (seguimentos) e no prompt; embeddings **permanecem em JSON**
 
 ### Passo 5 — Observabilidade leve + CI
 
@@ -95,17 +96,19 @@ Placeholder: [`passo-05-observabilidade-ci.md`](passo-05-observabilidade-ci.md).
 ## 4. Mapa rápido do estado atual
 
 ```text
-[passo 3]
-Telegram (grammy) → pergunta
-  → embed(pergunta) → retrieve cosseno (top-k + limiar)
-  → prompt restrito → Ollama chat → resposta + Fontes
-  → fallback se score baixo | unavailable se Ollama/índice fora
+[passo 4]
+Telegram (grammy) → chatId + pergunta
+  → SessionService (SQLite, janela)
+  → embed(query±histórico) → retrieve cosseno
+  → prompt (+ histórico) → Ollama chat → resposta + Fontes
+  → append turnos | /reset limpa
 HTTP GET /health → NestJS
-knowledge/*.md → chunk ## → embeddings → data/embeddings-index.json
+knowledge/*.md → embeddings → data/embeddings-index.json
+data/session.sqlite → volume app_data (Compose)
 Docker Compose = app + Ollama
 ```
 
-**Estado hoje:** Passo 3 — RAG com citação e fallback. Sessão SQLite no passo 4.
+**Estado hoje:** Passo 4 — sessão SQLite + RAG com contexto de conversa. Observabilidade/CI no passo 5.
 
 ---
 

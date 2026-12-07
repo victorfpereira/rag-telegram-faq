@@ -1,3 +1,5 @@
+import type { ConversationTurn } from '../session/session.types';
+import { formatHistoryForPrompt } from '../session/session.history';
 import type { RetrievedChunk } from './rag.types';
 
 export const FALLBACK_MESSAGE =
@@ -9,11 +11,12 @@ export const UNAVAILABLE_MESSAGE =
   'Tente de novo quando o serviço de embeddings/chat estiver no ar.';
 
 /**
- * Monta o prompt restrito à base: contexto + pergunta + instruções de citação.
+ * Monta o prompt restrito à base: histórico opcional + contexto + pergunta.
  */
 export function buildRagPrompt(
   question: string,
   sources: RetrievedChunk[],
+  history: readonly ConversationTurn[] = [],
 ): string {
   const contextBlocks = sources.map((item, index) => {
     const { sourceFile, heading, content } = item.chunk;
@@ -23,12 +26,21 @@ export function buildRagPrompt(
     ].join('\n');
   });
 
-  return [
+  const historyBlock = formatHistoryForPrompt(history);
+  const sections = [
     'Você é o assistente de FAQ da Acme Demo.',
     'Responda em português, de forma objetiva, usando APENAS os trechos abaixo.',
     'Se a resposta não estiver nos trechos, diga que não sabe.',
     'Não invente políticas, preços ou horários fora do contexto.',
+    'Use o histórico só para resolver referências (ex.: “isso”, “e o preço?”); a fonte da verdade é o contexto.',
     '',
+  ];
+
+  if (historyBlock.length > 0) {
+    sections.push('### Histórico recente', historyBlock, '');
+  }
+
+  sections.push(
     '### Contexto',
     contextBlocks.join('\n\n'),
     '',
@@ -36,7 +48,9 @@ export function buildRagPrompt(
     question.trim(),
     '',
     '### Resposta',
-  ].join('\n');
+  );
+
+  return sections.join('\n');
 }
 
 /**

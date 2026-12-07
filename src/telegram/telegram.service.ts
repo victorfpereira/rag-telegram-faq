@@ -6,12 +6,18 @@ import {
 } from '@nestjs/common';
 import { Bot, Context } from 'grammy';
 import { RagService } from '../rag/rag.service';
-import { THINKING_MESSAGE, WELCOME_MESSAGE } from './telegram.messages';
+import { SessionService } from '../session/session.service';
+import {
+  RESET_MESSAGE,
+  RESET_MISSING_CHAT_MESSAGE,
+  THINKING_MESSAGE,
+  WELCOME_MESSAGE,
+} from './telegram.messages';
 
 /**
  * Bot Telegram via grammy (long polling).
  * Sem TELEGRAM_BOT_TOKEN a app sobe só com health; o bot não inicia.
- * Texto livre → pipeline RAG (passo 3).
+ * Texto livre → sessão + pipeline RAG; /reset limpa o histórico do chatId.
  */
 @Injectable()
 export class TelegramService implements OnModuleInit, OnModuleDestroy {
@@ -19,7 +25,10 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
   private bot: Bot | undefined;
   private started = false;
 
-  constructor(private readonly rag: RagService) {}
+  constructor(
+    private readonly rag: RagService,
+    private readonly session: SessionService,
+  ) {}
 
   onModuleInit(): void {
     this.start();
@@ -92,11 +101,23 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
   /** Registra handlers — separado para reuso em testes com Bot mockado. */
   registerHandlers(bot: Bot): void {
     bot.command('start', (ctx) => this.handleStart(ctx));
+    bot.command('reset', (ctx) => this.handleReset(ctx));
     bot.on('message:text', (ctx) => this.handleText(ctx));
   }
 
   private async handleStart(ctx: Context): Promise<void> {
     await ctx.reply(WELCOME_MESSAGE);
+  }
+
+  private async handleReset(ctx: Context): Promise<void> {
+    const chatId = resolveChatId(ctx);
+    if (chatId === undefined) {
+      await ctx.reply(RESET_MISSING_CHAT_MESSAGE);
+      return;
+    }
+
+    this.session.clear(chatId);
+    await ctx.reply(RESET_MESSAGE);
   }
 
   private async handleText(ctx: Context): Promise<void> {
@@ -105,8 +126,8 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    // Comandos (ex.: /start) também chegam como message:text; o router do grammy
-    // já tratou /start acima. Ignora outros comandos neste passo.
+    // Comandos (ex.: /start, /reset) também chegam como message:text;
+    // o router do grammy já os tratou acima.
     if (text.startsWith('/')) {
       return;
     }
@@ -116,10 +137,20 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
+    const chatId = resolveChatId(ctx);
+    if (chatId === undefined) {
+      this.logger.warn('Mensagem sem chatId — ignorando.');
+      return;
+    }
+
     await ctx.reply(THINKING_MESSAGE);
 
+    const history = this.session.getConversationTurns(chatId);
+
     try {
-      const answer = await this.rag.answer(trimmed);
+      const answer = await this.rag.answer(trimmed, { history });
+      this.session.appendUser(chatId, trimmed);
+      this.session.appendAssistant(chatId, answer.text);
       await ctx.reply(answer.text);
     } catch (err: unknown) {
       this.logger.error(
@@ -131,4 +162,12 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       );
     }
   }
+}
+
+function resolveChatId(ctx: Context): string | undefined {
+  const id = ctx.chat?.id;
+  if (id === undefined || id === null) {
+    return undefined;
+  }
+  return String(id);
 }

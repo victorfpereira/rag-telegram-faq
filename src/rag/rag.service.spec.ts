@@ -77,6 +77,27 @@ describe('RagService', () => {
     expect(result.sources).toHaveLength(1);
   });
 
+  it('usa histórico para enriquecer o embed em pergunta de seguimento', async () => {
+    const embed = jest.fn().mockResolvedValue([1, 0, 0]);
+    const chat = jest.fn().mockResolvedValue('Resposta com contexto.');
+    const service = buildService({ index: readyIndex, embed, chat });
+
+    await service.answer('E o preço?', {
+      history: [
+        { role: 'user', content: 'Quanto custa o plano básico?' },
+        { role: 'assistant', content: 'R$ 99/mês' },
+      ],
+    });
+
+    expect(embed).toHaveBeenCalledWith(
+      expect.stringContaining('Quanto custa o plano básico?'),
+    );
+    expect(embed).toHaveBeenCalledWith(expect.stringContaining('E o preço?'));
+    expect(chat).toHaveBeenCalledWith(
+      expect.stringContaining('### Histórico recente'),
+    );
+  });
+
   it('faz fallback quando nenhum chunk passa do limiar', async () => {
     const service = buildService({
       index: readyIndex,
