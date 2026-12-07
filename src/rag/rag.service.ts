@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { KnowledgeIngestionService } from '../knowledge/knowledge.ingestion.service';
 import { OllamaService } from '../ollama/ollama.service';
+import { buildRetrievalQuery } from '../session/session.history';
+import type { ConversationTurn } from '../session/session.types';
 import {
   buildRagPrompt,
   FALLBACK_MESSAGE,
@@ -10,8 +12,13 @@ import {
 import { retrieveTopK } from './rag.retrieve';
 import type { RagAnswer } from './rag.types';
 
+export interface RagAnswerOptions {
+  /** Histórico curto da sessão (já limitado pela janela). */
+  history?: readonly ConversationTurn[];
+}
+
 /**
- * Pipeline RAG: embed pergunta → retrieve top-k → prompt → chat → citação.
+ * Pipeline RAG: embed pergunta (+ contexto de sessão) → retrieve → prompt → chat → citação.
  */
 @Injectable()
 export class RagService {
@@ -39,7 +46,10 @@ export class RagService {
     return this.minScore;
   }
 
-  async answer(question: string): Promise<RagAnswer> {
+  async answer(
+    question: string,
+    options: RagAnswerOptions = {},
+  ): Promise<RagAnswer> {
     const trimmed = question.trim();
     if (trimmed.length === 0) {
       return {
@@ -48,6 +58,9 @@ export class RagService {
         sources: [],
       };
     }
+
+    const history = options.history ?? [];
+    const retrievalQuery = buildRetrievalQuery(trimmed, history);
 
     const index = this.ingestion.getIndex();
     const embeddedChunks =
@@ -64,7 +77,7 @@ export class RagService {
       };
     }
 
-    const queryEmbedding = await this.ollama.embed(trimmed);
+    const queryEmbedding = await this.ollama.embed(retrievalQuery);
     if (queryEmbedding === null) {
       this.logger.warn(
         'Falha ao embedar a pergunta — respondendo unavailable.',
@@ -92,7 +105,7 @@ export class RagService {
       };
     }
 
-    const prompt = buildRagPrompt(trimmed, sources);
+    const prompt = buildRagPrompt(trimmed, sources, history);
     const generated = await this.ollama.chat(prompt);
     if (generated === null) {
       this.logger.warn('Falha no chat Ollama — respondendo unavailable.');

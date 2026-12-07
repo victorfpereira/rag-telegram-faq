@@ -210,9 +210,9 @@ Ollama é **mockado** nos unitários (`fetch` / stubs de `embed`/`chat`) — CI 
 | Commit acidental de `.env` / índice | Segredo ou artefato local no git | `.gitignore` já ignora `.env` e `data/`; só `.env.example` versionado. |
 | Checkout local atrasado do `main` | Código do passo 2 “sumiu” | `git fetch origin main && git pull` antes de ramificar. |
 
-## O que fica para o passo 4
+## O que ficou para o passo 4
 
-Sessão curta por `chatId` em SQLite + `/reset`: [`passo-04-sessao-sqlite.md`](passo-04-sessao-sqlite.md).
+Sessão curta por `chatId` em SQLite + `/reset` — implementado em [`passo-04-sessao-sqlite.md`](passo-04-sessao-sqlite.md).
 
 ## Referência
 

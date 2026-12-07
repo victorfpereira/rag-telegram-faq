@@ -19,7 +19,7 @@ yarn-error.log*
 *.pem
 *.key
 
-# Local data (SQLite futuro)
+# Local data (índice JSON + session.sqlite)
 data/
 *.sqlite
 *.sqlite3

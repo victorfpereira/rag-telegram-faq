@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { SessionService } from './session.service';
 
 /**
- * Stub de sessão por chatId (SQLite no passo 4).
+ * Sessão por chatId em SQLite (histórico curto + /reset).
  */
 @Module({
   providers: [SessionService],
