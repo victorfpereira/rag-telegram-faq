@@ -10,9 +10,16 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Smoke sem Ollama/token: ingestão off + sessão em memória.
+  KNOWLEDGE_INGEST_ON_BOOT: "false"
+  SQLITE_PATH: ":memory:"
+  LOG_LEVEL: error
+  NODE_ENV: test
+
 jobs:
   build:
-    name: Lint · Build · Test
+    name: Lint · Build · Unit · E2E
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -36,7 +43,7 @@ jobs:
         run: npm run build
 
       - name: Unit tests
-        run: npm test -- --passWithNoTests
+        run: npm test -- --coverage --coverageReporters=text-summary
 
       - name: E2E smoke
         run: npm run test:e2e

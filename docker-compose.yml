@@ -7,6 +7,7 @@ services:
     environment:
       PORT: 3000
       NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-warn}
       OLLAMA_BASE_URL: http://ollama:11434
       OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-llama3.2:1b}
       OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text}

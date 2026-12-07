@@ -1,13 +1,18 @@
 import { Controller, Get } from '@nestjs/common';
 import { HealthService } from './health.service';
-import type { HealthStatus } from './health.types';
+import type { HealthStatus, ReadinessStatus } from './health.types';
 
-@Controller('health')
+@Controller()
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}
 
-  @Get()
+  @Get('health')
   getHealth(): HealthStatus {
     return this.healthService.getStatus();
+  }
+
+  @Get('ready')
+  getReady(): Promise<ReadinessStatus> {
+    return this.healthService.getReadiness();
   }
 }

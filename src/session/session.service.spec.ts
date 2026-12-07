@@ -50,4 +50,8 @@ describe('SessionService', () => {
       { role: 'user', content: 'pergunta' },
     ]);
   });
+
+  it('ping retorna ok com store aberto', () => {
+    expect(service.ping()).toEqual({ ok: true });
+  });
 });

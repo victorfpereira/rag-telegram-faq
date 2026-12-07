@@ -38,6 +38,45 @@ export class OllamaService {
   }
 
   /**
+   * Probe leve para readiness (`GET /api/tags`).
+   * Timeout curto — não bloqueia health se Ollama estiver off.
+   */
+  async ping(timeoutMs = 2_000): Promise<{
+    ok: boolean;
+    latencyMs: number;
+    detail?: string;
+  }> {
+    const url = `${this.baseUrl.replace(/\/$/, '')}/api/tags`;
+    const started = Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const response = await fetch(url, {
+        method: 'GET',
+        signal: controller.signal,
+      });
+      const latencyMs = Date.now() - started;
+      if (!response.ok) {
+        return {
+          ok: false,
+          latencyMs,
+          detail: `HTTP ${response.status}`,
+        };
+      }
+      return { ok: true, latencyMs };
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - started,
+        detail: describeError(err),
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
    * Gera embedding via `POST /api/embeddings`.
    * Retorna `null` se Ollama estiver indisponível ou a resposta for inválida.
    */

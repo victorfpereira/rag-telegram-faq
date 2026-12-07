@@ -104,6 +104,13 @@ export class SessionStore {
     return row?.total ?? 0;
   }
 
+  /** Probe de readiness — confirma que o DB responde. */
+  ping(): boolean {
+    const row = this.db.prepare('SELECT 1 AS ok').get() as
+      { ok: number } | undefined;
+    return row?.ok === 1;
+  }
+
   private migrate(): void {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS session_messages (
