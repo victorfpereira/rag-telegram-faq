@@ -23,6 +23,26 @@ describe('OllamaService', () => {
     delete process.env.OLLAMA_CHAT_MODEL;
   });
 
+  describe('ping', () => {
+    it('retorna ok quando /api/tags responde', async () => {
+      fetchSpy.mockResolvedValue({ ok: true });
+
+      await expect(service.ping()).resolves.toMatchObject({ ok: true });
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'http://ollama.test:11434/api/tags',
+        expect.objectContaining({ method: 'GET' }),
+      );
+    });
+
+    it('retorna ok=false quando Ollama está fora', async () => {
+      fetchSpy.mockRejectedValue(new Error('ECONNREFUSED'));
+
+      const result = await service.ping();
+      expect(result.ok).toBe(false);
+      expect(result.detail).toContain('ECONNREFUSED');
+    });
+  });
+
   describe('embed', () => {
     it('retorna o vetor quando /api/embeddings responde ok', async () => {
       fetchSpy.mockResolvedValue({

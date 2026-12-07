@@ -191,9 +191,9 @@ npm run test:e2e
 | E2E sem `:memory:` | Arquivo residual / path CI | `test/app.e2e-spec.ts` força `SQLITE_PATH=:memory:`. |
 | Migrar embeddings “por simetria” | Escopo explode sem ganho | Decisão explícita: JSON fica; SQLite só sessão. |
 
-## O que fica para o passo 5
+## O que ficou para o passo 5
 
-Observabilidade leve + CI: [`passo-05-observabilidade-ci.md`](passo-05-observabilidade-ci.md).
+Observabilidade leve + CI — ✅ [`passo-05-observabilidade-ci.md`](passo-05-observabilidade-ci.md).
 
 ## Referência
 

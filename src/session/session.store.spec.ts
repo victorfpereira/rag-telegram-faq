@@ -60,4 +60,8 @@ describe('SessionStore', () => {
     expect(store.count('7')).toBe(2);
     expect(store.listRecent('7', 10).map((m) => m.content)).toEqual(['3', '4']);
   });
+
+  it('ping confirma que o DB responde', () => {
+    expect(store.ping()).toBe(true);
+  });
 });

@@ -6,7 +6,7 @@ Laboratório incremental de **assistente FAQ empresarial** com NestJS, Telegram,
 
 Guia de estudo: [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md).
 
-> **Passo 4 (atual):** sessão SQLite por `chatId` (janela configurável + `/reset`) alimenta o RAG em perguntas de seguimento; índice de embeddings continua em JSON.
+> **Passo 5 (atual):** logs JSON com correlação por `chatId`, `GET /ready` (Ollama · índice · SQLite), `GET /metrics` e CI reforçada — app sobe sem Ollama/token.
 
 ## Passos do lab
 
@@ -17,7 +17,7 @@ Guia de estudo: [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md).
 | 2 | Ingestão `knowledge/` + embeddings | [`passo-02-ingestao-knowledge.md`](docs/passo-02-ingestao-knowledge.md) | ✅ |
 | 3 | RAG + resposta com fonte / fallback | [`passo-03-rag-resposta.md`](docs/passo-03-rag-resposta.md) | ✅ |
 | 4 | Sessão por usuário (SQLite) | [`passo-04-sessao-sqlite.md`](docs/passo-04-sessao-sqlite.md) | ✅ |
-| 5 | Observabilidade leve + CI | [`passo-05-observabilidade-ci.md`](docs/passo-05-observabilidade-ci.md) | planejado |
+| 5 | Observabilidade leve + CI | [`passo-05-observabilidade-ci.md`](docs/passo-05-observabilidade-ci.md) | ✅ |
 | 6† | WhatsApp como canal extra (futuro) | [`evolucao-assistente.md`](docs/evolucao-assistente.md) | futuro |
 
 † Fora do MVP — Evolution API / Baileys só como evolução documentada.
@@ -27,26 +27,28 @@ Guia de estudo: [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md).
 | Peça | Uso |
 |------|-----|
 | Node.js 22 + TypeScript | runtime (`node:sqlite` para sessão) |
-| NestJS | app HTTP + módulos (`health`, `telegram`, `knowledge`, `rag`, `ollama`, `session`) |
+| NestJS | app HTTP + módulos (`health`, `observability`, `telegram`, `knowledge`, `rag`, `ollama`, `session`) |
 | grammy | bot Telegram (long polling no lab) |
 | Ollama | embeddings (`nomic-embed-text`) + chat (`llama3.2:1b` / `qwen2.5:1.5b`) |
 | `knowledge/*.md` | base de conhecimento fictícia (Acme Demo) |
 | Índice JSON | `data/embeddings-index.json` (passo 2; **não** migrado para SQLite) |
 | RAG | cosseno + top-k + limiar + citação (passo 3) |
 | SQLite | sessão por `chatId` + `/reset` (passo 4) |
+| Observabilidade | logs JSON + `/ready` + `/metrics` (passo 5) |
 | Docker Compose | serviços `app` + `ollama`; volume `app_data` (índice + `session.sqlite`) |
-| GitHub Actions | lint · build · test |
+| GitHub Actions | lint · build · unit · e2e · cache npm |
 
 ## Como subir
 
 ```bash
 cp .env.example .env
 # Defina TELEGRAM_BOT_TOKEN com o token do @BotFather (nunca commitar)
+# Opcional: LOG_LEVEL=debug
 npm install
 npm run start:dev
 ```
 
-App em `http://localhost:3000` (ou `PORT` do `.env`). Sem token e/ou sem Ollama, o health sobe com warnings claros; o arquivo de sessão SQLite é criado mesmo assim.
+App em `http://localhost:3000` (ou `PORT` do `.env`). Sem token e/ou sem Ollama, `/health` sobe, `/ready` reporta `degraded` e o log JSON avisa — sem vazar token.
 
 ### Docker Compose
 
@@ -71,6 +73,12 @@ Reinicie a `app` após o pull para re-ingerir com embeddings. O volume `app_data
 ```bash
 curl -s http://localhost:3000/health
 # {"status":"ok","service":"rag-telegram-faq","timestamp":"..."}
+
+curl -s http://localhost:3000/ready | jq .
+# checks: ollama, index, sqlite → status ready|degraded
+
+curl -s http://localhost:3000/metrics | jq .
+# contadores RAG + latência
 ```
 
 Com Ollama + modelos, o log de boot deve mencionar ingestão `[ready]` e existir `data/embeddings-index.json`. Sessão: log `Sessão SQLite pronta` + `data/session.sqlite`.
@@ -82,8 +90,9 @@ Com `TELEGRAM_BOT_TOKEN` preenchido:
 3. Faça um seguimento curto (ex.: `E o do premium?`) → usa o histórico da sessão.
 4. `/reset` → limpa o histórico daquele chat.
 5. Pergunte algo fora da base → fallback “Não encontrei…”.
+6. Confira `/metrics` e linhas JSON com o mesmo `chatId` (sem o texto da pergunta).
 
-Variáveis úteis: `RAG_TOP_K`, `RAG_MIN_SCORE`, `OLLAMA_CHAT_MODEL`, `SQLITE_PATH`, `SESSION_WINDOW_SIZE` (ver `.env.example` e [`passo-04-sessao-sqlite.md`](docs/passo-04-sessao-sqlite.md)).
+Variáveis úteis: `LOG_LEVEL`, `RAG_TOP_K`, `RAG_MIN_SCORE`, `OLLAMA_CHAT_MODEL`, `SQLITE_PATH`, `SESSION_WINDOW_SIZE` (ver `.env.example` e [`passo-05-observabilidade-ci.md`](docs/passo-05-observabilidade-ci.md)).
 
 Testes locais:
 
@@ -96,27 +105,30 @@ npm run test:e2e
 
 Cobertura: [`docs/cobertura-testes.md`](docs/cobertura-testes.md).
 
-## Fluxo (atual — passo 4)
+## Fluxo (atual — passo 5)
 
 ```text
 Telegram (grammy, chatId)
-  → SessionService (SQLite, janela)
-  → RagService (embed±histórico → retrieve → chat)
+  → correlação ALS + SessionService (SQLite)
+  → RagService (embed±histórico → retrieve → chat) + MetricsService
   → resposta com fonte | fallback | unavailable
-  → append turnos | /reset limpa
+  → logs JSON (sem token/conteúdo)
+HTTP /health · /ready · /metrics
 ```
 
 ## Links
 
 | Peça | URL / path |
 |------|------------|
-| Health | `GET :3000/health` |
+| Health (liveness) | `GET :3000/health` |
+| Readiness | `GET :3000/ready` |
+| Métricas | `GET :3000/metrics` |
 | Ollama | `localhost:11434` |
 | Knowledge | [`knowledge/`](knowledge/) |
 | Índice embeddings | `data/embeddings-index.json` (gerado no boot) |
 | Sessão SQLite | `data/session.sqlite` (volume `app_data` no Compose) |
 | Evolução | [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md) |
-| Passo 4 | [`docs/passo-04-sessao-sqlite.md`](docs/passo-04-sessao-sqlite.md) |
+| Passo 5 | [`docs/passo-05-observabilidade-ci.md`](docs/passo-05-observabilidade-ci.md) |
 | Cobertura | [`docs/cobertura-testes.md`](docs/cobertura-testes.md) |
 
 ## CI
@@ -124,7 +136,9 @@ Telegram (grammy, chatId)
 Badge no topo → workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 - Trigger: `push` / `pull_request` em `main` · `master` · `hom` · `dev`
-- Jobs: `npm ci` → lint → build → unit → e2e
+- Cache npm via `actions/setup-node`
+- Jobs: `npm ci` → lint → build → unit (+ coverage summary) → e2e
+- Envs: `KNOWLEDGE_INGEST_ON_BOOT=false`, `SQLITE_PATH=:memory:`, `LOG_LEVEL=error` (sem Ollama/token)
 
 ## Licença
 

@@ -5,6 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { Bot, Context } from 'grammy';
+import { runWithCorrelation } from '../observability/correlation.context';
 import { RagService } from '../rag/rag.service';
 import { SessionService } from '../session/session.service';
 import {
@@ -116,8 +117,11 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    this.session.clear(chatId);
-    await ctx.reply(RESET_MESSAGE);
+    await runWithCorrelation({ chatId }, async () => {
+      this.session.clear(chatId);
+      this.logger.log('session_reset');
+      await ctx.reply(RESET_MESSAGE);
+    });
   }
 
   private async handleText(ctx: Context): Promise<void> {
@@ -143,24 +147,28 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    await ctx.reply(THINKING_MESSAGE);
+    await runWithCorrelation({ chatId }, async () => {
+      await ctx.reply(THINKING_MESSAGE);
 
-    const history = this.session.getConversationTurns(chatId);
+      const history = this.session.getConversationTurns(chatId);
 
-    try {
-      const answer = await this.rag.answer(trimmed, { history });
-      this.session.appendUser(chatId, trimmed);
-      this.session.appendAssistant(chatId, answer.text);
-      await ctx.reply(answer.text);
-    } catch (err: unknown) {
-      this.logger.error(
-        'Falha ao responder via RAG.',
-        err instanceof Error ? err.stack : String(err),
-      );
-      await ctx.reply(
-        'Ocorreu um erro ao consultar a base. Tente novamente em instantes.',
-      );
-    }
+      try {
+        // Não logamos `trimmed` (conteúdo sensível da conversa).
+        this.logger.log('rag_question_received');
+        const answer = await this.rag.answer(trimmed, { history });
+        this.session.appendUser(chatId, trimmed);
+        this.session.appendAssistant(chatId, answer.text);
+        await ctx.reply(answer.text);
+      } catch (err: unknown) {
+        this.logger.error(
+          'Falha ao responder via RAG.',
+          err instanceof Error ? err.stack : String(err),
+        );
+        await ctx.reply(
+          'Ocorreu um erro ao consultar a base. Tente novamente em instantes.',
+        );
+      }
+    });
   }
 }
 

@@ -43,6 +43,21 @@ export class SessionService implements OnModuleInit, OnModuleDestroy {
     return this.dbPath;
   }
 
+  /** Probe SQLite para readiness (`GET /ready`). */
+  ping(): { ok: boolean; detail?: string } {
+    try {
+      const ok = this.requireStore().ping();
+      return ok
+        ? { ok: true }
+        : { ok: false, detail: 'SELECT 1 sem resultado.' };
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        detail: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
   /** Histórico recente (ordem cronológica) para o chat. */
   getHistory(chatId: string): SessionMessage[] {
     return this.requireStore().listRecent(chatId, this.windowSize);

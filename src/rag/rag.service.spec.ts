@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { KnowledgeIngestionService } from '../knowledge/knowledge.ingestion.service';
 import type { KnowledgeIndex } from '../knowledge/knowledge.types';
+import { MetricsService } from '../observability/metrics.service';
 import type { OllamaService } from '../ollama/ollama.service';
 import { FALLBACK_MESSAGE, UNAVAILABLE_MESSAGE } from './rag.prompt';
 import { RagService } from './rag.service';
@@ -8,12 +9,14 @@ import { RagService } from './rag.service';
 describe('RagService', () => {
   let warnSpy: jest.SpyInstance;
   let logSpy: jest.SpyInstance;
+  let metrics: MetricsService;
 
   beforeEach(() => {
     process.env.RAG_TOP_K = '2';
     process.env.RAG_MIN_SCORE = '0.5';
     warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    metrics = new MetricsService();
   });
 
   afterEach(() => {
@@ -40,7 +43,7 @@ describe('RagService', () => {
         jest.fn().mockResolvedValue('Resposta gerada pelo modelo.'),
     } as unknown as OllamaService;
 
-    return new RagService(ingestion, ollama);
+    return new RagService(ingestion, ollama, metrics);
   }
 
   const readyIndex: KnowledgeIndex = {
@@ -156,5 +159,14 @@ describe('RagService', () => {
     const service = buildService({ index: readyIndex });
     expect(service.getTopK()).toBe(2);
     expect(service.getMinScore()).toBe(0.5);
+  });
+
+  it('registra métricas de pergunta/latência', async () => {
+    const service = buildService({ index: readyIndex });
+    await service.answer('Quanto custa o plano básico?');
+    const snap = metrics.snapshot();
+    expect(snap.rag.questionsTotal).toBe(1);
+    expect(snap.rag.answersOk).toBe(1);
+    expect(snap.rag.latency.count).toBe(1);
   });
 });

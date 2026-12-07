@@ -18,6 +18,7 @@ Aprender um assistente de FAQ empresarial em **Node.js / TypeScript / NestJS**, 
 - fallback explícito quando não houver trecho relevante
 - Docker Compose para demo de portfólio
 - CI no GitHub Actions
+- observabilidade leve (logs, readiness, métricas)
 - (futuro) canal WhatsApp como evolução documentada
 
 ---
@@ -36,8 +37,10 @@ Aprender um assistente de FAQ empresarial em **Node.js / TypeScript / NestJS**, 
 | **Base de conhecimento** | Pasta `knowledge/` com Markdown da “empresa” fictícia. |
 | **Fallback** | Resposta padrão quando a busca não encontra trecho útil. |
 | **Sessão** | Histórico curto por `chatId` (SQLite). |
+| **Readiness** | Probe que reporta se dependências (Ollama, índice, SQLite) estão utilizáveis. |
+| **Correlação** | Campo (`chatId`) que amarra logs de uma conversa sem expor o texto. |
 
-Fluxo mental deste lab: **Telegram → sessão → NestJS → retrieve(docs) → Ollama → resposta (+ fonte)**.
+Fluxo mental deste lab: **Telegram → sessão → NestJS → retrieve(docs) → Ollama → resposta (+ fonte)** + **logs/métricas/ready**.
 
 ---
 
@@ -80,11 +83,13 @@ Detalhes: [`passo-04-sessao-sqlite.md`](passo-04-sessao-sqlite.md).
 - Histórico curto por `chatId` (`node:sqlite`); janela `SESSION_WINDOW_SIZE`; `/reset`
 - Histórico no retrieve (seguimentos) e no prompt; embeddings **permanecem em JSON**
 
-### Passo 5 — Observabilidade leve + CI
+### Passo 5 — Observabilidade leve + CI ✅
 
-Placeholder: [`passo-05-observabilidade-ci.md`](passo-05-observabilidade-ci.md).
+Detalhes: [`passo-05-observabilidade-ci.md`](passo-05-observabilidade-ci.md).
 
-- Logs estruturados, health, workflow GitHub Actions
+- Logs JSON (`LOG_LEVEL`, correlação `chatId`, sem token/conteúdo)
+- `GET /ready` (Ollama + índice + SQLite) e `GET /metrics`
+- CI: lint · build · unit · e2e · cache npm
 - Doc de cobertura: [`cobertura-testes.md`](cobertura-testes.md)
 
 ### Passo 6 (futuro) — WhatsApp como canal extra
@@ -96,19 +101,23 @@ Placeholder: [`passo-05-observabilidade-ci.md`](passo-05-observabilidade-ci.md).
 ## 4. Mapa rápido do estado atual
 
 ```text
-[passo 4]
+[passo 5]
 Telegram (grammy) → chatId + pergunta
   → SessionService (SQLite, janela)
   → embed(query±histórico) → retrieve cosseno
   → prompt (+ histórico) → Ollama chat → resposta + Fontes
   → append turnos | /reset limpa
-HTTP GET /health → NestJS
+  → MetricsService + logs JSON (chatId)
+HTTP GET /health → liveness
+HTTP GET /ready  → ollama | index | sqlite
+HTTP GET /metrics → contadores RAG
 knowledge/*.md → embeddings → data/embeddings-index.json
 data/session.sqlite → volume app_data (Compose)
 Docker Compose = app + Ollama
+CI = lint · build · unit · e2e (sem Ollama/token)
 ```
 
-**Estado hoje:** Passo 4 — sessão SQLite + RAG com contexto de conversa. Observabilidade/CI no passo 5.
+**Estado hoje:** Passo 5 — observabilidade leve + CI reforçada. WhatsApp fica para o futuro.
 
 ---
 

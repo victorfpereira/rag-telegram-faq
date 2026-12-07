@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { KnowledgeIngestionService } from '../knowledge/knowledge.ingestion.service';
+import { MetricsService } from '../observability/metrics.service';
 import { OllamaService } from '../ollama/ollama.service';
 import { buildRetrievalQuery } from '../session/session.history';
 import type { ConversationTurn } from '../session/session.types';
@@ -29,6 +30,7 @@ export class RagService {
   constructor(
     private readonly ingestion: KnowledgeIngestionService,
     private readonly ollama: OllamaService,
+    private readonly metrics: MetricsService,
   ) {
     this.topK = parsePositiveInt(process.env.RAG_TOP_K, 3);
     this.minScore = parseScore(process.env.RAG_MIN_SCORE, 0.35);
@@ -49,6 +51,21 @@ export class RagService {
   async answer(
     question: string,
     options: RagAnswerOptions = {},
+  ): Promise<RagAnswer> {
+    const started = Date.now();
+    const answer = await this.answerInternal(question, options);
+    const latencyMs = Date.now() - started;
+    this.metrics.recordRagAnswer(answer.kind, latencyMs);
+    // Sem conteúdo da pergunta/resposta — só kind + latência (observabilidade segura).
+    this.logger.log(
+      `rag_done kind=${answer.kind} latencyMs=${latencyMs} sources=${answer.sources.length}`,
+    );
+    return answer;
+  }
+
+  private async answerInternal(
+    question: string,
+    options: RagAnswerOptions,
   ): Promise<RagAnswer> {
     const trimmed = question.trim();
     if (trimmed.length === 0) {
