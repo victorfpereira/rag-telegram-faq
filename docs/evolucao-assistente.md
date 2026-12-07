@@ -52,11 +52,12 @@ Detalhes: [`passo-00-scaffold.md`](passo-00-scaffold.md).
 - Health HTTP; módulos stub (`telegram`, `rag`, `ollama`, `session`)
 - Ainda sem bot real nem RAG
 
-### Passo 1 — Bot Telegram eco / comandos básicos
+### Passo 1 — Bot Telegram eco / comandos básicos ✅
 
-Placeholder: [`passo-01-telegram-basico.md`](passo-01-telegram-basico.md).
+Detalhes: [`passo-01-telegram-basico.md`](passo-01-telegram-basico.md).
 
-- Token via env, `grammy`, `/start` e eco de mensagem
+- Token via env, `grammy`, `/start` e eco de mensagem (long polling)
+- Health HTTP preservado; sem token a app sobe com warning
 
 ### Passo 2 — Ingestão da base `knowledge/`
 
@@ -94,14 +95,15 @@ Placeholder: [`passo-05-observabilidade-ci.md`](passo-05-observabilidade-ci.md).
 ## 4. Mapa rápido do estado atual
 
 ```text
-[passo 0]
+[passo 1]
+Telegram (grammy, long polling) → /start + eco
 HTTP GET /health → NestJS
-módulos stub: telegram | rag | ollama | session
+módulos stub: rag | ollama | session
 knowledge/*.md (exemplo Acme Demo)
 Docker Compose = app + Ollama (sem chat ainda)
 ```
 
-**Estado hoje:** scaffold + docs + health + stubs. Bot/RAG/sessão nos passos seguintes.
+**Estado hoje:** Passo 1 — bot Telegram básico + health. RAG/sessão nos passos seguintes.
 
 ---
 
