@@ -179,9 +179,9 @@ O workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) espelha iss
 | `--passWithNoTests` eterno | CI “verde” sem suite | Removido — suite já existe desde passos anteriores. |
 | Probe Ollama com embed/chat | Latência alta / side-effect | `/api/tags` + timeout 2s. |
 
-## O que fica para o passo 6 (futuro)
+## O que fica para o passo 6
 
-WhatsApp como canal extra (Evolution API / Baileys) — só documentação de evolução, fora do MVP.
+WhatsApp como canal extra — desenho e decisões (Cloud API, webhook, adaptador, Twilio/Baileys): [`passo-06-whatsapp.md`](passo-06-whatsapp.md). Sem implementação de código no MVP.
 
 ## Referência
 

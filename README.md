@@ -1,12 +1,142 @@
-# RAG Telegram FAQ
+# RAG Telegram FAQ Lab
 
 [![CI](https://github.com/victorfpereira/rag-telegram-faq-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/victorfpereira/rag-telegram-faq-lab/actions/workflows/ci.yml)
 
 Laboratório incremental de **assistente FAQ empresarial** com NestJS, Telegram, Ollama e RAG — espelho didático do padrão de docs dos labs [kafka-lab](https://github.com/victorfpereira/kafka-lab) e [rabbitmq-lab](https://github.com/victorfpereira/rabbitmq-lab).
 
-Guia de estudo: [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md).
+Guia de estudo: [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md) · cobertura: [`docs/cobertura-testes.md`](docs/cobertura-testes.md).
 
-> **Passo 5 (atual):** logs JSON com correlação por `chatId`, `GET /ready` (Ollama · índice · SQLite), `GET /metrics` e CI reforçada — app sobe sem Ollama/token.
+> **Passo 6 (atual):** desenho da evolução para WhatsApp (Cloud API, webhook, custos, adaptador de canal) + README de portfólio. Canal implementado continua sendo **Telegram**.
+
+## Visão geral
+
+Bot de FAQ da empresa fictícia **Acme Demo** que:
+
+- responde **somente** com base em `knowledge/*.md` (RAG local via Ollama);
+- **cita** arquivo/seção de origem;
+- usa **fallback** explícito quando não há trecho relevante;
+- mantém **histórico curto** por chat (SQLite) com `/reset`;
+- expõe `/health`, `/ready` e `/metrics` e sobe **sem** token Telegram nem Ollama (modo degradado).
+
+WhatsApp fica documentado em [`docs/passo-06-whatsapp.md`](docs/passo-06-whatsapp.md) — sem implementação neste repo.
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+  U[Usuário Telegram] -->|long polling grammy| T[TelegramService]
+  T --> S[SessionService SQLite]
+  T --> R[RagService]
+  R --> K[Índice embeddings JSON]
+  R --> O[Ollama embed + chat]
+  K -. boot ingestão .-> MD[knowledge/*.md]
+  T --> M[Metrics + logs JSON]
+  H[HTTP /health /ready /metrics] --> Nest[NestJS]
+  Nest --- T
+  Nest --- R
+  Nest --- S
+```
+
+Fluxo textual:
+
+```text
+Telegram (grammy, chatId)
+  → SessionService (janela SQLite)
+  → embed(query ± histórico) → retrieve cosseno → Ollama chat
+  → resposta + Fontes | fallback | unavailable
+  → logs JSON (chatId, sem token/conteúdo)
+HTTP /health · /ready · /metrics
+```
+
+## Pré-requisitos
+
+| Requisito | Notas |
+|-----------|--------|
+| Node.js **22+** | `node:sqlite` (sessão); warning experimental é esperado |
+| npm 10+ | lockfile commitado |
+| Docker + Compose | demo `app` + `ollama` (opcional se rodar Ollama no host) |
+| Token Telegram | [@BotFather](https://t.me/BotFather) → `/newbot` — **nunca** commitar |
+| ~2–4 GB disco | modelos `nomic-embed-text` + `llama3.2:1b` |
+
+## Quickstart (Docker Compose)
+
+```bash
+git clone https://github.com/victorfpereira/rag-telegram-faq-lab.git
+cd rag-telegram-faq-lab
+cp .env.example .env
+# Edite TELEGRAM_BOT_TOKEN=... (só no .env local)
+
+docker compose up -d --build
+```
+
+Baixe os modelos no container Ollama (primeira vez; demora conforme rede):
+
+```bash
+docker exec -it rag-telegram-faq-ollama ollama pull nomic-embed-text
+docker exec -it rag-telegram-faq-ollama ollama pull llama3.2:1b
+# opcional:
+# docker exec -it rag-telegram-faq-ollama ollama pull qwen2.5:1.5b
+# e no .env: OLLAMA_CHAT_MODEL=qwen2.5:1.5b
+```
+
+Reinicie a app para re-ingerir embeddings com os modelos já locais:
+
+```bash
+docker compose restart app
+curl -s http://localhost:3000/ready | jq .
+# checks.ollama=up, index com chunksEmbedded > 0, sqlite=up → status ready
+```
+
+Volumes: `ollama_data` (modelos) e `app_data` (`embeddings-index.json` + `session.sqlite`).
+
+### Sem Docker (dev local)
+
+```bash
+cp .env.example .env
+# Ollama no host em :11434 + pulls acima
+npm install
+npm run start:dev
+```
+
+Sem token e/ou sem Ollama: `/health` sobe, `/ready` fica `degraded`, logs JSON avisam — sem vazar segredo.
+
+## Operações, endpoints e comandos
+
+| Tipo | Nome | Descrição |
+|------|------|-----------|
+| HTTP | `GET /health` | Liveness — processo Nest no ar |
+| HTTP | `GET /ready` | Readiness — Ollama · índice · SQLite (`ready` \| `degraded`) |
+| HTTP | `GET /metrics` | Contadores RAG + latência (JSON in-memory) |
+| Bot | `/start` | Boas-vindas + instruções |
+| Bot | `/reset` | Limpa histórico SQLite daquele `chatId` |
+| Bot | texto livre | Pipeline RAG (thinking → resposta + fontes / fallback) |
+| Compose | `app` | Nest em `:3000` (ou `PORT`) |
+| Compose | `ollama` | API em `:11434` |
+| Arquivo | `knowledge/*.md` | Base Acme Demo |
+| Arquivo | `data/embeddings-index.json` | Índice (gitignored) |
+| Arquivo | `data/session.sqlite` | Sessões (gitignored) |
+
+## Variáveis de ambiente
+
+Copie [`.env.example`](.env.example) → `.env`. Só placeholders no exemplo; **nunca** commitar `.env` nem tokens.
+
+| Variável | Padrão | Uso |
+|----------|--------|-----|
+| `PORT` | `3000` | HTTP Nest |
+| `NODE_ENV` | `development` | Afeta default de log |
+| `LOG_LEVEL` | `log` | `error\|warn\|log\|debug\|verbose` |
+| `TELEGRAM_BOT_TOKEN` | _(vazio)_ | Sem token → bot off, app sobe |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | No Compose: `http://ollama:11434` |
+| `OLLAMA_CHAT_MODEL` | `llama3.2:1b` | Chat RAG |
+| `OLLAMA_EMBED_MODEL` | `nomic-embed-text` | Embeddings |
+| `OLLAMA_PORT` | `11434` | Publish Compose |
+| `KNOWLEDGE_DIR` | `knowledge` | Markdown fonte |
+| `KNOWLEDGE_INDEX_PATH` | `data/embeddings-index.json` | Índice |
+| `KNOWLEDGE_INGEST_ON_BOOT` | `true` | `false` em testes/CI |
+| `RAG_TOP_K` | `3` | Chunks no prompt |
+| `RAG_MIN_SCORE` | `0.35` | Limiar cosseno |
+| `SQLITE_PATH` | `./data/session.sqlite` | `:memory:` em testes |
+| `SESSION_WINDOW_SIZE` | `8` | Mensagens por chat |
 
 ## Passos do lab
 
@@ -18,126 +148,82 @@ Guia de estudo: [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md).
 | 3 | RAG + resposta com fonte / fallback | [`passo-03-rag-resposta.md`](docs/passo-03-rag-resposta.md) | ✅ |
 | 4 | Sessão por usuário (SQLite) | [`passo-04-sessao-sqlite.md`](docs/passo-04-sessao-sqlite.md) | ✅ |
 | 5 | Observabilidade leve + CI | [`passo-05-observabilidade-ci.md`](docs/passo-05-observabilidade-ci.md) | ✅ |
-| 6† | WhatsApp como canal extra (futuro) | [`evolucao-assistente.md`](docs/evolucao-assistente.md) | futuro |
+| 6 | WhatsApp — desenho / decisões (sem código) | [`passo-06-whatsapp.md`](docs/passo-06-whatsapp.md) | ✅ doc |
 
-† Fora do MVP — Evolution API / Baileys só como evolução documentada.
+## Demo (conversa exemplo)
+
+Com Ollama + modelos + `TELEGRAM_BOT_TOKEN`:
+
+```text
+Você:  /start
+Bot:   Olá! Sou o bot de FAQ da Acme Demo.
+       … Comandos: /start … /reset …
+
+Você:  Qual o preço do plano básico?
+Bot:   Consultando a base de conhecimento…
+Bot:   O Plano Básico (ACME-PLAN-BASIC) tem preço sugerido de R$ 99/mês.
+       …
+       Fontes:
+       - produtos.md › Linha Essencial
+
+Você:  E o do premium?
+Bot:   … (usa histórico: interpreta “premium” no contexto dos planos)
+       Fontes: …
+       # na base o nome é Plano Pro / Plus — o retrieve + histórico ajudam
+
+Você:  Vocês fazem integração com Marte?
+Bot:   Não encontrei essa informação na base de conhecimento.
+
+Você:  /reset
+Bot:   Histórico desta conversa apagado. Pode perguntar de novo do zero.
+```
+
+Smoke HTTP:
+
+```bash
+curl -s http://localhost:3000/health
+curl -s http://localhost:3000/ready | jq .
+curl -s http://localhost:3000/metrics | jq .
+```
+
+Testes:
+
+```bash
+npm run lint && npm run build && npm test && npm run test:e2e
+```
 
 ## Stack
 
 | Peça | Uso |
 |------|-----|
-| Node.js 22 + TypeScript | runtime (`node:sqlite` para sessão) |
-| NestJS | app HTTP + módulos (`health`, `observability`, `telegram`, `knowledge`, `rag`, `ollama`, `session`) |
-| grammy | bot Telegram (long polling no lab) |
-| Ollama | embeddings (`nomic-embed-text`) + chat (`llama3.2:1b` / `qwen2.5:1.5b`) |
-| `knowledge/*.md` | base de conhecimento fictícia (Acme Demo) |
-| Índice JSON | `data/embeddings-index.json` (passo 2; **não** migrado para SQLite) |
-| RAG | cosseno + top-k + limiar + citação (passo 3) |
-| SQLite | sessão por `chatId` + `/reset` (passo 4) |
-| Observabilidade | logs JSON + `/ready` + `/metrics` (passo 5) |
-| Docker Compose | serviços `app` + `ollama`; volume `app_data` (índice + `session.sqlite`) |
-| GitHub Actions | lint · build · unit · e2e · cache npm |
+| Node.js 22 + TypeScript | runtime (`node:sqlite`) |
+| NestJS | HTTP + módulos |
+| grammy | Telegram (long polling) |
+| Ollama | embeddings + chat locais |
+| `knowledge/*.md` | base Acme Demo |
+| Índice JSON | embeddings (passo 2) |
+| SQLite | sessão (passo 4) |
+| Observabilidade | logs JSON + `/ready` + `/metrics` |
+| Docker Compose | `app` + `ollama` |
+| GitHub Actions | lint · build · unit · e2e |
 
-## Como subir
+## Roadmap
 
-```bash
-cp .env.example .env
-# Defina TELEGRAM_BOT_TOKEN com o token do @BotFather (nunca commitar)
-# Opcional: LOG_LEVEL=debug
-npm install
-npm run start:dev
-```
-
-App em `http://localhost:3000` (ou `PORT` do `.env`). Sem token e/ou sem Ollama, `/health` sobe, `/ready` reporta `degraded` e o log JSON avisa — sem vazar token.
-
-### Docker Compose
-
-```bash
-cp .env.example .env
-docker compose up -d --build
-```
-
-Ollama sobe em `:11434`. Puxar modelos:
-
-```bash
-docker exec -it rag-telegram-faq-ollama ollama pull nomic-embed-text
-docker exec -it rag-telegram-faq-ollama ollama pull llama3.2:1b
-# opcional: OLLAMA_CHAT_MODEL=qwen2.5:1.5b
-# docker exec -it rag-telegram-faq-ollama ollama pull qwen2.5:1.5b
-```
-
-Reinicie a `app` após o pull para re-ingerir com embeddings. O volume `app_data` persiste `embeddings-index.json` e `session.sqlite`.
-
-## Smoke
-
-```bash
-curl -s http://localhost:3000/health
-# {"status":"ok","service":"rag-telegram-faq","timestamp":"..."}
-
-curl -s http://localhost:3000/ready | jq .
-# checks: ollama, index, sqlite → status ready|degraded
-
-curl -s http://localhost:3000/metrics | jq .
-# contadores RAG + latência
-```
-
-Com Ollama + modelos, o log de boot deve mencionar ingestão `[ready]` e existir `data/embeddings-index.json`. Sessão: log `Sessão SQLite pronta` + `data/session.sqlite`.
-
-Com `TELEGRAM_BOT_TOKEN` preenchido:
-
-1. Abra o bot no Telegram e envie `/start` → boas-vindas (FAQ + histórico + `/reset`).
-2. Pergunte algo da base (ex.: preço do plano básico) → resposta + bloco `Fontes:`.
-3. Faça um seguimento curto (ex.: `E o do premium?`) → usa o histórico da sessão.
-4. `/reset` → limpa o histórico daquele chat.
-5. Pergunte algo fora da base → fallback “Não encontrei…”.
-6. Confira `/metrics` e linhas JSON com o mesmo `chatId` (sem o texto da pergunta).
-
-Variáveis úteis: `LOG_LEVEL`, `RAG_TOP_K`, `RAG_MIN_SCORE`, `OLLAMA_CHAT_MODEL`, `SQLITE_PATH`, `SESSION_WINDOW_SIZE` (ver `.env.example` e [`passo-05-observabilidade-ci.md`](docs/passo-05-observabilidade-ci.md)).
-
-Testes locais:
-
-```bash
-npm run lint
-npm run build
-npm test
-npm run test:e2e
-```
-
-Cobertura: [`docs/cobertura-testes.md`](docs/cobertura-testes.md).
-
-## Fluxo (atual — passo 5)
-
-```text
-Telegram (grammy, chatId)
-  → correlação ALS + SessionService (SQLite)
-  → RagService (embed±histórico → retrieve → chat) + MetricsService
-  → resposta com fonte | fallback | unavailable
-  → logs JSON (sem token/conteúdo)
-HTTP /health · /ready · /metrics
-```
-
-## Links
-
-| Peça | URL / path |
-|------|------------|
-| Health (liveness) | `GET :3000/health` |
-| Readiness | `GET :3000/ready` |
-| Métricas | `GET :3000/metrics` |
-| Ollama | `localhost:11434` |
-| Knowledge | [`knowledge/`](knowledge/) |
-| Índice embeddings | `data/embeddings-index.json` (gerado no boot) |
-| Sessão SQLite | `data/session.sqlite` (volume `app_data` no Compose) |
-| Evolução | [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md) |
-| Passo 5 | [`docs/passo-05-observabilidade-ci.md`](docs/passo-05-observabilidade-ci.md) |
-| Cobertura | [`docs/cobertura-testes.md`](docs/cobertura-testes.md) |
+| Ideia | Notas |
+|-------|--------|
+| Adaptador WhatsApp (Cloud API) | Webhook + `sessionId` `wa:…` — ver [`passo-06-whatsapp.md`](docs/passo-06-whatsapp.md) |
+| Twilio WhatsApp | Atalho managed; custo + vendor |
+| Evolution / Baileys | POC rápida; trade-offs de ToS — **não** padrão deste lab |
+| Templates / janela 24h | Só se houver mensagens proativas |
+| Prometheus / OTel | Paridade mental com kafka-lab passo 8 — YAGNI no Nest lab |
+| Webhook Telegram | Troca de polling em produção |
 
 ## CI
 
-Badge no topo → workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+Badge no topo → [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 - Trigger: `push` / `pull_request` em `main` · `master` · `hom` · `dev`
-- Cache npm via `actions/setup-node`
-- Jobs: `npm ci` → lint → build → unit (+ coverage summary) → e2e
+- Cache npm · Node 22 · lint → build → unit (coverage summary) → e2e
 - Envs: `KNOWLEDGE_INGEST_ON_BOOT=false`, `SQLITE_PATH=:memory:`, `LOG_LEVEL=error` (sem Ollama/token)
 
 ## Licença

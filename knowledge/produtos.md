@@ -17,4 +17,4 @@ Base fictícia para exercitar RAG. Nada aqui é oferta real.
 
 ## O que não está no catálogo
 
-Integrações WhatsApp Business API, painel admin completo e modelos cloud pagos ficam **fora** do MVP deste lab (ver `docs/evolucao-assistente.md`).
+Integrações WhatsApp Business API, painel admin completo e modelos cloud pagos ficam **fora** do MVP deste lab (desenho em `docs/passo-06-whatsapp.md`).

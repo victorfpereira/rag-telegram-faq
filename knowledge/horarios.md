@@ -6,7 +6,7 @@ Empresa fictícia usada apenas neste laboratório de FAQ.
 
 | Canal | Dias | Horário |
 |-------|------|---------|
-| Chat / Telegram (futuro) | Segunda a sexta | 08:00–18:00 (BRT) |
+| Chat / Telegram | Segunda a sexta | 08:00–18:00 (BRT) |
 | E-mail `suporte@acme-demo.example` | Segunda a sexta | resposta em até 1 dia útil |
 | Telefone `0800-000-0000` | Segunda a sexta | 09:00–17:00 (BRT) |
 
