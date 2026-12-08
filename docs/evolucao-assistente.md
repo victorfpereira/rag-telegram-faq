@@ -110,27 +110,37 @@ Detalhes: [`passo-07-ajuste-prompt-rag.md`](passo-07-ajuste-prompt-rag.md).
 - Prompt/few-shot + tabelas achatadas + `RAG_SCORE_RATIO` + temperatura baixa
 - Não listar fontes em abstenção; script `scripts/verify-rag-prompt.mjs`
 
+### Passo 8 — Diagnóstico do canal Telegram ✅
+
+Detalhes: [`passo-08-diagnostico-telegram.md`](passo-08-diagnostico-telegram.md).
+
+- Sintoma real: ETIMEDOUT até `api.telegram.org`, bot mudo, `/ready` ainda `ready`
+- Logs de boot (`getMe`/username) e falhas 401/409/rede com `cause` + tip
+- `checks.telegram` em `/ready` e espelho em `/metrics` (`up` \| `down` \| `disabled`)
+- Retry com backoff sem derrubar a app; token ausente não degrada sozinho
+
 ---
 
 ## 4. Mapa rápido do estado atual
 
 ```text
-[passo 7 — prompt/retrieve calibrados para 1B]
-Telegram (grammy) → chatId + pergunta
+[passo 8 — diagnóstico Telegram]
+Telegram (grammy) → status up|down|disabled + lastPollOkAt/lastError
+  → chatId + pergunta
   → SessionService (SQLite, janela)
   → embed(query±histórico) → retrieve cosseno (minScore + topK + scoreRatio)
   → prompt (tabelas achatadas, few-shot) → Ollama chat (temp baixa)
   → resposta + Fontes (omitidas se abstenção) | fallback | unavailable
   → append turnos | /reset limpa
-  → MetricsService + logs JSON (chatId)
-HTTP GET /health · /ready · /metrics
+  → MetricsService + logs JSON (chatId; telegram_api_error com tip)
+HTTP GET /health · /ready (inclui telegram) · /metrics (inclui telegram)
 knowledge/*.md → embeddings → data/embeddings-index.json
 Docker Compose = app + Ollama
 CI = lint · build · unit · e2e (sem Ollama/token)
 WhatsApp = só documentação (passo 6)
 ```
 
-**Estado hoje:** Passo 7 — prompt e retrieve ajustados para `llama3.2:1b` (bug “Não sei.” + Fontes). Canal runtime continua Telegram.
+**Estado hoje:** Passo 8 — diagnosticabilidade do canal Telegram (logs + readiness). Pipeline RAG permanece o do passo 7.
 
 ---
 
@@ -144,6 +154,7 @@ WhatsApp = só documentação (passo 6)
 6. **CI / observabilidade** — padrão dos labs de mensageria.
 7. **WhatsApp (desenho)** — evolução consciente de canal, sem misturar Meta no MVP.
 8. **Calibrar prompt/retrieve no 1B** — só depois do pipeline existir: medir sintoma real e corrigir com evidência.
+9. **Diagnosticar o canal** — depois que o bot “funciona”, tornar falhas de rede/token/409 visíveis (logs + `/ready`).
 
 Cada passo deve manter o anterior funcionando; o projeto é um laboratório incremental, não um big-bang.
 

@@ -38,7 +38,7 @@ describe('App HTTP (e2e)', () => {
     expect(body.timestamp).toBeDefined();
   });
 
-  it('/ready (GET) — readiness com checks (degraded sem Ollama/índice)', async () => {
+  it('/ready (GET) — readiness com checks (degraded sem Ollama/índice; telegram disabled ok)', async () => {
     const response = await request(app.getHttpServer())
       .get('/ready')
       .expect(200);
@@ -49,9 +49,10 @@ describe('App HTTP (e2e)', () => {
     expect(body.checks.index).toBeDefined();
     expect(body.checks.sqlite.status).toBe('up');
     expect(body.checks.sqlite.path).toBe(':memory:');
+    expect(body.checks.telegram.status).toBe('disabled');
   });
 
-  it('/metrics (GET) — snapshot após uma pergunta RAG', async () => {
+  it('/metrics (GET) — snapshot após uma pergunta RAG + telegram', async () => {
     const rag = app.get(RagService);
     const metrics = app.get(MetricsService);
 
@@ -67,6 +68,7 @@ describe('App HTTP (e2e)', () => {
     expect(body.rag.questionsTotal).toBeGreaterThanOrEqual(1);
     expect(body.rag.answersUnavailable).toBeGreaterThanOrEqual(1);
     expect(metrics.snapshot().rag.latency.count).toBeGreaterThanOrEqual(1);
+    expect(body.telegram.status).toBe('disabled');
   });
 
   afterEach(async () => {

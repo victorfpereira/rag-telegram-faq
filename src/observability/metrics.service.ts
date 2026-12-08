@@ -1,10 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import type { RagAnswerKind } from '../rag/rag.types';
+import type { TelegramStatusSnapshot } from '../telegram/telegram.types';
 import type { MetricsSnapshot } from './metrics.types';
+
+const TELEGRAM_DISABLED: TelegramStatusSnapshot = { status: 'disabled' };
 
 /**
  * Contadores em memória do pipeline RAG (processo local).
  * Suficiente para demo/lab; reinicia com o processo.
+ * `telegram` é publicado pelo TelegramService (sem import circular de módulo).
  */
 @Injectable()
 export class MetricsService {
@@ -16,6 +20,7 @@ export class MetricsService {
   private latencySumMs = 0;
   private latencyLastMs = 0;
   private latencyMaxMs = 0;
+  private telegram: TelegramStatusSnapshot = TELEGRAM_DISABLED;
 
   recordRagAnswer(kind: RagAnswerKind, latencyMs: number): void {
     this.questionsTotal += 1;
@@ -34,6 +39,14 @@ export class MetricsService {
     this.latencyLastMs = safeLatency;
     if (safeLatency > this.latencyMaxMs) {
       this.latencyMaxMs = safeLatency;
+    }
+  }
+
+  /** Atualizado pelo TelegramService a cada mudança de estado. */
+  setTelegramStatus(status: TelegramStatusSnapshot): void {
+    this.telegram = { ...status };
+    if (status.lastError !== undefined) {
+      this.telegram.lastError = { ...status.lastError };
     }
   }
 
@@ -58,6 +71,7 @@ export class MetricsService {
           maxMs: this.latencyMaxMs,
         },
       },
+      telegram: { ...this.telegram },
     };
   }
 
@@ -71,5 +85,6 @@ export class MetricsService {
     this.latencySumMs = 0;
     this.latencyLastMs = 0;
     this.latencyMaxMs = 0;
+    this.telegram = TELEGRAM_DISABLED;
   }
 }

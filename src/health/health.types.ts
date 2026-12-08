@@ -1,3 +1,8 @@
+import type {
+  TelegramLastError,
+  TelegramRuntimeStatus,
+} from '../telegram/telegram.types';
+
 export type CheckStatus = 'up' | 'down' | 'degraded';
 
 export type DependencyCheck = {
@@ -21,6 +26,15 @@ export type OllamaCheck = DependencyCheck & {
   baseUrl: string;
 };
 
+/** Canal Telegram — `disabled` = sem token (não degrada o readiness global). */
+export type TelegramCheck = {
+  status: TelegramRuntimeStatus;
+  username?: string;
+  lastPollOkAt?: string;
+  lastError?: TelegramLastError;
+  detail?: string;
+};
+
 /** Liveness — processo Nest no ar. */
 export type HealthStatus = {
   status: 'ok';
@@ -29,8 +43,9 @@ export type HealthStatus = {
 };
 
 /**
- * Readiness — estado das dependências (Ollama, índice, SQLite).
+ * Readiness — estado das dependências (Ollama, índice, SQLite, Telegram).
  * `ready` = tudo ok; `degraded` = app sobe mas RAG/deps limitados (lab).
+ * Token Telegram ausente → `telegram.disabled` e **não** força degraded sozinho.
  */
 export type ReadinessStatus = {
   status: 'ready' | 'degraded';
@@ -40,5 +55,6 @@ export type ReadinessStatus = {
     ollama: OllamaCheck;
     index: IndexCheck;
     sqlite: SqliteCheck;
+    telegram: TelegramCheck;
   };
 };

@@ -1,6 +1,8 @@
 import type { KnowledgeIngestionService } from '../knowledge/knowledge.ingestion.service';
 import type { OllamaService } from '../ollama/ollama.service';
 import type { SessionService } from '../session/session.service';
+import type { TelegramService } from '../telegram/telegram.service';
+import type { TelegramStatusSnapshot } from '../telegram/telegram.types';
 import { HealthService } from './health.service';
 
 describe('HealthService', () => {
@@ -8,6 +10,7 @@ describe('HealthService', () => {
     ollamaOk?: boolean;
     chunksEmbedded?: number;
     sqliteOk?: boolean;
+    telegram?: TelegramStatusSnapshot;
   }): HealthService {
     const chunksEmbedded = opts.chunksEmbedded ?? 0;
     const ollama = {
@@ -58,20 +61,26 @@ describe('HealthService', () => {
           : { ok: true },
     } as unknown as SessionService;
 
-    return new HealthService(ollama, ingestion, session);
+    const telegram = {
+      getStatus: () => opts.telegram ?? { status: 'disabled' },
+    } as unknown as TelegramService;
+
+    return new HealthService(ollama, ingestion, session, telegram);
   }
 
-  it('ready quando Ollama, índice e SQLite estão ok', async () => {
+  it('ready quando Ollama, índice e SQLite estão ok (telegram disabled não degrada)', async () => {
     const service = build({
       ollamaOk: true,
       chunksEmbedded: 2,
       sqliteOk: true,
+      telegram: { status: 'disabled' },
     });
     const ready = await service.getReadiness();
     expect(ready.status).toBe('ready');
     expect(ready.checks.ollama.status).toBe('up');
     expect(ready.checks.index.chunksEmbedded).toBe(2);
     expect(ready.checks.sqlite.status).toBe('up');
+    expect(ready.checks.telegram.status).toBe('disabled');
   });
 
   it('degraded quando Ollama cai (app ainda sobe)', async () => {
@@ -79,9 +88,47 @@ describe('HealthService', () => {
       ollamaOk: false,
       chunksEmbedded: 2,
       sqliteOk: true,
+      telegram: { status: 'up', username: 'bot' },
     });
     const ready = await service.getReadiness();
     expect(ready.status).toBe('degraded');
     expect(ready.checks.ollama.status).toBe('down');
+  });
+
+  it('degraded quando telegram=down mesmo com deps ok', async () => {
+    const service = build({
+      ollamaOk: true,
+      chunksEmbedded: 2,
+      sqliteOk: true,
+      telegram: {
+        status: 'down',
+        lastError: {
+          at: '2026-12-08T00:00:00.000Z',
+          code: 'ETIMEDOUT',
+          cause: 'Timeout',
+          tip: 'wsl --shutdown',
+        },
+      },
+    });
+    const ready = await service.getReadiness();
+    expect(ready.status).toBe('degraded');
+    expect(ready.checks.telegram.status).toBe('down');
+    expect(ready.checks.telegram.lastError?.code).toBe('ETIMEDOUT');
+  });
+
+  it('ready com telegram=up e deps ok', async () => {
+    const service = build({
+      ollamaOk: true,
+      chunksEmbedded: 1,
+      sqliteOk: true,
+      telegram: {
+        status: 'up',
+        username: 'acme_faq_bot',
+        lastPollOkAt: '2026-12-08T00:00:00.000Z',
+      },
+    });
+    const ready = await service.getReadiness();
+    expect(ready.status).toBe('ready');
+    expect(ready.checks.telegram.username).toBe('acme_faq_bot');
   });
 });

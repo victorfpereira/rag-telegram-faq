@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { KnowledgeIngestionService } from '../knowledge/knowledge.ingestion.service';
 import { OllamaService } from '../ollama/ollama.service';
 import { SessionService } from '../session/session.service';
+import { TelegramService } from '../telegram/telegram.service';
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
 
@@ -36,6 +37,12 @@ describe('HealthController', () => {
             ping: () => ({ ok: true }),
           },
         },
+        {
+          provide: TelegramService,
+          useValue: {
+            getStatus: () => ({ status: 'disabled' }),
+          },
+        },
       ],
     }).compile();
 
@@ -57,5 +64,6 @@ describe('HealthController', () => {
     expect(result.checks.ollama.status).toBe('down');
     expect(result.checks.index.status).toBe('down');
     expect(result.checks.sqlite.status).toBe('up');
+    expect(result.checks.telegram.status).toBe('disabled');
   });
 });

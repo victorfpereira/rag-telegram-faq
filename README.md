@@ -6,7 +6,7 @@ Laboratório incremental de **assistente FAQ empresarial** com NestJS, Telegram,
 
 Guia de estudo: [`docs/evolucao-assistente.md`](docs/evolucao-assistente.md) · cobertura: [`docs/cobertura-testes.md`](docs/cobertura-testes.md).
 
-> **Passo 7 (atual):** ajuste de prompt/retrieve para modelo leve (`llama3.2:1b`) — evita “Não sei.” com fontes quando o chunk de preço já foi recuperado. Canal implementado continua sendo **Telegram**.
+> **Passo 8 (atual):** diagnóstico do canal Telegram — logs de boot/falha com tip, `telegram` em `/ready` e `/metrics` (`up` \| `down` \| `disabled`), retry com backoff. Canal implementado continua sendo **Telegram**.
 
 ## Visão geral
 
@@ -45,7 +45,7 @@ Telegram (grammy, chatId)
   → embed(query ± histórico) → retrieve cosseno → Ollama chat
   → resposta + Fontes | fallback | unavailable
   → logs JSON (chatId, sem token/conteúdo)
-HTTP /health · /ready · /metrics
+HTTP /health · /ready (ollama·index·sqlite·telegram) · /metrics
 ```
 
 ## Pré-requisitos
@@ -105,8 +105,8 @@ Sem token e/ou sem Ollama: `/health` sobe, `/ready` fica `degraded`, logs JSON a
 | Tipo | Nome | Descrição |
 |------|------|-----------|
 | HTTP | `GET /health` | Liveness — processo Nest no ar |
-| HTTP | `GET /ready` | Readiness — Ollama · índice · SQLite (`ready` \| `degraded`) |
-| HTTP | `GET /metrics` | Contadores RAG + latência (JSON in-memory) |
+| HTTP | `GET /ready` | Readiness — Ollama · índice · SQLite · Telegram (`ready` \| `degraded`) |
+| HTTP | `GET /metrics` | Contadores RAG + latência + estado `telegram` (JSON in-memory) |
 | Bot | `/start` | Boas-vindas + instruções |
 | Bot | `/reset` | Limpa histórico SQLite daquele `chatId` |
 | Bot | texto livre | Pipeline RAG (thinking → resposta + fontes / fallback) |
@@ -152,8 +152,11 @@ Copie [`.env.example`](.env.example) → `.env`. Só placeholders no exemplo; **
 | 5 | Observabilidade leve + CI | [`passo-05-observabilidade-ci.md`](docs/passo-05-observabilidade-ci.md) | ✅ |
 | 6 | WhatsApp — desenho / decisões (sem código) | [`passo-06-whatsapp.md`](docs/passo-06-whatsapp.md) | ✅ doc |
 | 7 | Ajuste prompt RAG (1B / ruído top-k / fontes) | [`passo-07-ajuste-prompt-rag.md`](docs/passo-07-ajuste-prompt-rag.md) | ✅ |
+| 8 | Diagnóstico Telegram (logs, `/ready`, retry) | [`passo-08-diagnostico-telegram.md`](docs/passo-08-diagnostico-telegram.md) | ✅ |
 
 Verificação manual do passo 7 (Ollama no host): `node scripts/verify-rag-prompt.mjs`.
+
+Diagnóstico do canal (passo 8): `curl -s localhost:3000/ready | jq .checks.telegram` e `docker compose logs app`.
 
 ## Demo (conversa exemplo)
 
@@ -222,6 +225,27 @@ npm run lint && npm run build && npm test && npm run test:e2e
 | Templates / janela 24h | Só se houver mensagens proativas |
 | Prometheus / OTel | Paridade mental com kafka-lab passo 8 — YAGNI no Nest lab |
 | Webhook Telegram | Troca de polling em produção |
+
+## Troubleshooting
+
+| Sintoma | O que olhar | Ação típica |
+|---------|-------------|-------------|
+| Bot mudo; `/ready` com `telegram.down` + `ETIMEDOUT` | Rede do container → `api.telegram.org` | `docker compose logs app`; `getent hosts api.telegram.org` no container; no WSL: `wsl --shutdown` e `docker compose up -d` |
+| `telegram.status=disabled` | Token vazio | Preencha `TELEGRAM_BOT_TOKEN` no `.env` (nunca commit) |
+| Log / `/ready` com código **401** | Token inválido | Confira no [@BotFather](https://t.me/BotFather); reinicie a app |
+| Código **409** | Outra instância no long polling | Pare duplicados (`docker compose ps` / outro `start:dev`); se precisar, `wsl --shutdown` ou revogue o token |
+| `/ready` = `ready` mas sem bot | Esperado sem token | `disabled` **não** degrada sozinho; Ollama/índice/SQLite ok → `ready` |
+| Só warning do SQLite nos logs | Nível de log / falha silenciosa antiga | A partir do passo 8: procure `telegram_bot_started` / `telegram_api_error` |
+
+Comandos úteis (detalhes em [`docs/passo-08-diagnostico-telegram.md`](docs/passo-08-diagnostico-telegram.md)):
+
+```bash
+docker compose logs app --tail=100
+curl -s http://localhost:3000/ready | jq .checks.telegram
+curl -s http://localhost:3000/metrics | jq .telegram
+# getMe no host (usa .env local — não cole o token em chats):
+node -e "require('dotenv/config'); fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/getMe').then(r=>r.json()).then(console.log).catch(console.error)"
+```
 
 ## CI
 

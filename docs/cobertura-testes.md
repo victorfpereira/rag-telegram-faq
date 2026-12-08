@@ -13,10 +13,10 @@
 
 | Área | Arquivos / foco |
 |------|-----------------|
-| Health / ready | liveness `GET /health`; readiness com Ollama/índice/SQLite mockados; e2e `/ready` |
-| Metrics (passo 5) | `MetricsService` contadores/latência; e2e `GET /metrics` após `RagService.answer` |
+| Health / ready | liveness `GET /health`; readiness com Ollama/índice/SQLite/Telegram mockados; e2e `/ready` (telegram `disabled`) |
+| Metrics (passo 5/8) | `MetricsService` contadores/latência + `setTelegramStatus`; e2e `GET /metrics` após `RagService.answer` |
 | Logs (passo 5) | `resolveLogLevels`; sanitize de token/env; `StructuredLogger` JSON + `chatId` (ALS) |
-| Telegram | mensagens puras; service sem token; handlers com Bot mockado; RAG + sessão (`/reset`, histórico) |
+| Telegram (passos 1/8) | mensagens puras; service sem token (`disabled`); handlers com Bot mockado; boot/`onStart`; 401+retry; ETIMEDOUT/409 classificados; RAG + sessão |
 | Knowledge (passo 2) | chunker, reader, store, ingestion com **Ollama mockado** |
 | Ollama | `embed`, `chat`, `ping` com `fetch` mockado (ok / erro / vazio) |
 | RAG (passo 3) | cosseno, retrieve top-k + limiar, prompt/fontes, `RagService.answer` (ok / fallback / unavailable / histórico / métricas) |
@@ -34,7 +34,7 @@ Quando um passo futuro implementar o adaptador, o padrão sugerido é o mesmo do
 | Gap | Por quê | Proxy |
 |-----|---------|-------|
 | Ollama real no CI | Daemon + pull de modelo pesados | Mocks de `embed`/`chat`/`ping`/`fetch`; boot com warning; CI `KNOWLEDGE_INGEST_ON_BOOT=false` |
-| Telegram Bot API real | Exige token e rede | Handlers com `Bot`/`Context` mockados |
+| Telegram Bot API real | Exige token e rede | Handlers + `createBot` mockados; classificador 401/409/ETIMEDOUT; e2e sem token (`disabled`) |
 | Qualidade semântica do retrieve | Depende do modelo e da base | Asserts de ordenação/limiar/ratio com vetores sintéticos; smoke manual `scripts/verify-rag-prompt.mjs` |
 | Latência / timeout reais de chat | Wall-clock variável | Timeout configurado no client; testes não dormem 60s |
 | Chat real `llama3.2:1b` no CI | Pull ~1.3 GB + CPU | Mocks de `chat`/`fetch`; reprodução documentada no passo 7 |

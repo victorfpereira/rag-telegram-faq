@@ -1,3 +1,5 @@
+import type { TelegramStatusSnapshot } from '../telegram/telegram.types';
+
 /** Snapshot JSON exposto em GET /metrics (lab — sem Prometheus). */
 export type MetricsSnapshot = {
   service: string;
@@ -14,4 +16,6 @@ export type MetricsSnapshot = {
       maxMs: number;
     };
   };
+  /** Espelho do estado do canal (evita circular Observability↔Telegram). */
+  telegram: TelegramStatusSnapshot;
 };
