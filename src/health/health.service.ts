@@ -2,7 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { KnowledgeIngestionService } from '../knowledge/knowledge.ingestion.service';
 import { OllamaService } from '../ollama/ollama.service';
 import { SessionService } from '../session/session.service';
-import type { HealthStatus, ReadinessStatus } from './health.types';
+import { TelegramService } from '../telegram/telegram.service';
+import type {
+  HealthStatus,
+  ReadinessStatus,
+  TelegramCheck,
+} from './health.types';
 
 @Injectable()
 export class HealthService {
@@ -10,6 +15,7 @@ export class HealthService {
     private readonly ollama: OllamaService,
     private readonly ingestion: KnowledgeIngestionService,
     private readonly session: SessionService,
+    private readonly telegram: TelegramService,
   ) {}
 
   getStatus(): HealthStatus {
@@ -26,15 +32,20 @@ export class HealthService {
       Promise.resolve(this.checkSqlite()),
     ]);
     const index = this.checkIndex();
+    const telegram = this.checkTelegram();
 
+    // Token ausente (disabled) NÃO degrada o readiness global — modo lab documentado.
     const degraded =
-      ollama.status !== 'up' || index.status !== 'up' || sqlite.status !== 'up';
+      ollama.status !== 'up' ||
+      index.status !== 'up' ||
+      sqlite.status !== 'up' ||
+      telegram.status === 'down';
 
     return {
       status: degraded ? 'degraded' : 'ready',
       service: 'rag-telegram-faq',
       timestamp: new Date().toISOString(),
-      checks: { ollama, index, sqlite },
+      checks: { ollama, index, sqlite, telegram },
     };
   }
 
@@ -94,5 +105,30 @@ export class HealthService {
       path,
       detail: probe.ok ? undefined : probe.detail,
     };
+  }
+
+  private checkTelegram(): TelegramCheck {
+    const snap = this.telegram.getStatus();
+    const check: TelegramCheck = {
+      status: snap.status,
+    };
+    if (snap.username !== undefined) {
+      check.username = snap.username;
+    }
+    if (snap.lastPollOkAt !== undefined) {
+      check.lastPollOkAt = snap.lastPollOkAt;
+    }
+    if (snap.lastError !== undefined) {
+      check.lastError = snap.lastError;
+    }
+    if (snap.status === 'disabled') {
+      check.detail =
+        'TELEGRAM_BOT_TOKEN ausente — bot off; app sobe em modo degradado documentado.';
+    } else if (snap.status === 'down') {
+      check.detail =
+        snap.lastError?.cause ??
+        'Long polling/Telegram indisponível (rede, 401 ou 409).';
+    }
+    return check;
   }
 }

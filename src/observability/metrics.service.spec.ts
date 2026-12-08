@@ -21,13 +21,30 @@ describe('MetricsService', () => {
     expect(snap.rag.latency.lastMs).toBe(200);
     expect(snap.rag.latency.maxMs).toBe(200);
     expect(snap.rag.latency.avgMs).toBeCloseTo(116.67, 1);
+    expect(snap.telegram.status).toBe('disabled');
+  });
+
+  it('publica status do Telegram no snapshot', () => {
+    metrics.setTelegramStatus({
+      status: 'down',
+      lastError: {
+        at: '2026-12-08T00:00:00.000Z',
+        code: 409,
+        cause: 'conflito',
+        tip: 'pare duplicados',
+      },
+    });
+    expect(metrics.snapshot().telegram.status).toBe('down');
+    expect(metrics.snapshot().telegram.lastError?.code).toBe(409);
   });
 
   it('reset zera o snapshot', () => {
     metrics.recordRagAnswer('ok', 10);
+    metrics.setTelegramStatus({ status: 'up', username: 'x' });
     metrics.reset();
     const snap = metrics.snapshot();
     expect(snap.rag.questionsTotal).toBe(0);
     expect(snap.rag.latency.count).toBe(0);
+    expect(snap.telegram.status).toBe('disabled');
   });
 });
