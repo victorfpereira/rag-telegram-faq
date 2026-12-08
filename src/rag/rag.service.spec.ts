@@ -14,6 +14,7 @@ describe('RagService', () => {
   beforeEach(() => {
     process.env.RAG_TOP_K = '2';
     process.env.RAG_MIN_SCORE = '0.5';
+    process.env.RAG_SCORE_RATIO = '0.95';
     warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
     metrics = new MetricsService();
@@ -24,6 +25,7 @@ describe('RagService', () => {
     logSpy.mockRestore();
     delete process.env.RAG_TOP_K;
     delete process.env.RAG_MIN_SCORE;
+    delete process.env.RAG_SCORE_RATIO;
   });
 
   function buildService(opts: {
@@ -155,10 +157,25 @@ describe('RagService', () => {
     expect(result.sources.length).toBeGreaterThan(0);
   });
 
-  it('lê topK e minScore das envs', () => {
+  it('lê topK, minScore e scoreRatio das envs', () => {
     const service = buildService({ index: readyIndex });
     expect(service.getTopK()).toBe(2);
     expect(service.getMinScore()).toBe(0.5);
+    expect(service.getScoreRatio()).toBe(0.95);
+  });
+
+  it('omite fontes quando o chat abstém mesmo com retrieve ok', async () => {
+    const service = buildService({
+      index: readyIndex,
+      chat: jest.fn().mockResolvedValue('Não sei.'),
+    });
+
+    const result = await service.answer('Quanto custa o plano básico?');
+
+    expect(result.kind).toBe('ok');
+    expect(result.text).toBe('Não sei.');
+    expect(result.text).not.toContain('Fontes:');
+    expect(result.sources.length).toBeGreaterThan(0);
   });
 
   it('registra métricas de pergunta/latência', async () => {

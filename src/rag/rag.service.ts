@@ -26,6 +26,7 @@ export class RagService {
   private readonly logger = new Logger(RagService.name);
   private readonly topK: number;
   private readonly minScore: number;
+  private readonly scoreRatio: number;
 
   constructor(
     private readonly ingestion: KnowledgeIngestionService,
@@ -34,6 +35,7 @@ export class RagService {
   ) {
     this.topK = parsePositiveInt(process.env.RAG_TOP_K, 3);
     this.minScore = parseScore(process.env.RAG_MIN_SCORE, 0.35);
+    this.scoreRatio = parseScore(process.env.RAG_SCORE_RATIO, 0.95);
   }
 
   getIndexedChunkCount(): number {
@@ -46,6 +48,10 @@ export class RagService {
 
   getMinScore(): number {
     return this.minScore;
+  }
+
+  getScoreRatio(): number {
+    return this.scoreRatio;
   }
 
   async answer(
@@ -109,6 +115,7 @@ export class RagService {
     const sources = retrieveTopK(queryEmbedding, embeddedChunks, {
       topK: this.topK,
       minScore: this.minScore,
+      scoreRatio: this.scoreRatio,
     });
 
     if (sources.length === 0) {
@@ -121,6 +128,11 @@ export class RagService {
         sources: [],
       };
     }
+
+    this.logger.log(
+      `retrieve hits=${sources.length} topScore=${sources[0].score.toFixed(3)} ` +
+        `files=${sources.map((item) => item.chunk.sourceFile).join(',')}`,
+    );
 
     const prompt = buildRagPrompt(trimmed, sources, history);
     const generated = await this.ollama.chat(prompt);

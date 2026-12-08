@@ -102,29 +102,35 @@ Detalhes: [`passo-06-whatsapp.md`](passo-06-whatsapp.md).
 - Alternativas Twilio / Baileys / Evolution e trade-offs — **sem implementar** o canal
 - README de portfólio (Mermaid, Compose, demo, roadmap)
 
+### Passo 7 — Ajuste de prompt RAG (modelo leve) ✅
+
+Detalhes: [`passo-07-ajuste-prompt-rag.md`](passo-07-ajuste-prompt-rag.md).
+
+- Sintoma: retrieve ok + “Não sei.” + Fontes (ruído `politica.md` no top-k)
+- Prompt/few-shot + tabelas achatadas + `RAG_SCORE_RATIO` + temperatura baixa
+- Não listar fontes em abstenção; script `scripts/verify-rag-prompt.mjs`
+
 ---
 
 ## 4. Mapa rápido do estado atual
 
 ```text
-[passo 6 — docs; runtime = passo 5]
+[passo 7 — prompt/retrieve calibrados para 1B]
 Telegram (grammy) → chatId + pergunta
   → SessionService (SQLite, janela)
-  → embed(query±histórico) → retrieve cosseno
-  → prompt (+ histórico) → Ollama chat → resposta + Fontes
+  → embed(query±histórico) → retrieve cosseno (minScore + topK + scoreRatio)
+  → prompt (tabelas achatadas, few-shot) → Ollama chat (temp baixa)
+  → resposta + Fontes (omitidas se abstenção) | fallback | unavailable
   → append turnos | /reset limpa
   → MetricsService + logs JSON (chatId)
-HTTP GET /health → liveness
-HTTP GET /ready  → ollama | index | sqlite
-HTTP GET /metrics → contadores RAG
+HTTP GET /health · /ready · /metrics
 knowledge/*.md → embeddings → data/embeddings-index.json
-data/session.sqlite → volume app_data (Compose)
-Docker Compose = app + Ollama (healthchecks)
+Docker Compose = app + Ollama
 CI = lint · build · unit · e2e (sem Ollama/token)
-WhatsApp = só documentação (adaptador futuro)
+WhatsApp = só documentação (passo 6)
 ```
 
-**Estado hoje:** Passo 6 — evolução WhatsApp documentada + acabamento de portfólio. Runtime do bot permanece Telegram (passos 1–5).
+**Estado hoje:** Passo 7 — prompt e retrieve ajustados para `llama3.2:1b` (bug “Não sei.” + Fontes). Canal runtime continua Telegram.
 
 ---
 
@@ -136,7 +142,8 @@ WhatsApp = só documentação (adaptador futuro)
 4. **RAG + fallback** — o diferencial de portfólio (não é chatbot genérico).
 5. **Sessão** — UX mínima sem complicar.
 6. **CI / observabilidade** — padrão dos labs de mensageria.
-7. **WhatsApp (desenho)** — só depois, como evolução consciente e adaptador — sem misturar burocracia Meta no MVP.
+7. **WhatsApp (desenho)** — evolução consciente de canal, sem misturar Meta no MVP.
+8. **Calibrar prompt/retrieve no 1B** — só depois do pipeline existir: medir sintoma real e corrigir com evidência.
 
 Cada passo deve manter o anterior funcionando; o projeto é um laboratório incremental, não um big-bang.
 

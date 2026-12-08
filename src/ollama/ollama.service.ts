@@ -8,6 +8,8 @@ export interface OllamaEmbedOptions {
 export interface OllamaChatOptions {
   /** Timeout HTTP em ms (padrão 60s — chat local pode ser lento). */
   timeoutMs?: number;
+  /** Temperatura do generate (padrão baixo — FAQ factual com modelo leve). */
+  temperature?: number;
 }
 
 /**
@@ -22,8 +24,16 @@ export class OllamaService {
   private readonly embedModel =
     process.env.OLLAMA_EMBED_MODEL ?? 'nomic-embed-text';
   private readonly chatModel = process.env.OLLAMA_CHAT_MODEL ?? 'llama3.2:1b';
+  private readonly chatTemperature: number;
   private readonly defaultEmbedTimeoutMs = 5_000;
   private readonly defaultChatTimeoutMs = 60_000;
+
+  constructor() {
+    this.chatTemperature = parseTemperature(
+      process.env.OLLAMA_CHAT_TEMPERATURE,
+      0.1,
+    );
+  }
 
   getBaseUrl(): string {
     return this.baseUrl;
@@ -35,6 +45,10 @@ export class OllamaService {
 
   getChatModel(): string {
     return this.chatModel;
+  }
+
+  getChatTemperature(): number {
+    return this.chatTemperature;
   }
 
   /**
@@ -149,6 +163,7 @@ export class OllamaService {
     }
 
     const timeoutMs = options.timeoutMs ?? this.defaultChatTimeoutMs;
+    const temperature = options.temperature ?? this.chatTemperature;
     const url = `${this.baseUrl.replace(/\/$/, '')}/api/generate`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -161,6 +176,7 @@ export class OllamaService {
           model: this.chatModel,
           prompt: trimmed,
           stream: false,
+          options: { temperature },
         }),
         signal: controller.signal,
       });
@@ -195,4 +211,15 @@ function describeError(err: unknown): string {
     return err.name === 'AbortError' ? 'timeout' : err.message;
   }
   return String(err);
+}
+
+function parseTemperature(value: string | undefined, fallback: number): number {
+  if (value === undefined || value.trim() === '') {
+    return fallback;
+  }
+  const parsed = Number.parseFloat(value);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 2) {
+    return fallback;
+  }
+  return parsed;
 }
